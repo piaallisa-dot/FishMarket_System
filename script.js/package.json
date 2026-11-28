@@ -1,0 +1,21 @@
+{
+  "name": "fishmarket-ai-backend",
+  "version": "1.0.0",
+  "description": "FishMarket Connect AI Chatbot Backend",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
+    "cors": "^2.8.6",
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
+    "openai": "^5.23.2"
+  },
+  "main": "script.js",
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

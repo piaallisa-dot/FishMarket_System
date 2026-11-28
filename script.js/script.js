@@ -1,0 +1,2853 @@
+ 
+const AUTH_USERS_KEY = "fishMarketAccounts";
+const AUTH_SESSION_KEY = "fishMarketCurrentUser";
+
+/* =====================================
+   AUTHENTICATION
+===================================== */
+
+function getRegisteredUsers() {
+    try {
+        return JSON.parse(
+            localStorage.getItem(AUTH_USERS_KEY) || "[]"
+        );
+    } catch (error) {
+        return [];
+    }
+}
+
+function saveRegisteredUsers(users) {
+    localStorage.setItem(
+        AUTH_USERS_KEY,
+        JSON.stringify(users)
+    );
+}
+
+function clearAuthErrors() {
+    document.querySelectorAll(".auth-error").forEach(error => {
+        error.textContent = "";
+    });
+}
+
+function showLogin() {
+    document.getElementById("loginPanel")?.classList.remove("hidden");
+    document.getElementById("registerPanel")?.classList.add("hidden");
+
+    clearAuthErrors();
+}
+
+function showRegister() {
+    document.getElementById("loginPanel")?.classList.add("hidden");
+    document.getElementById("registerPanel")?.classList.remove("hidden");
+
+    resetRegisterSteps();
+    clearAuthErrors();
+}
+
+function resetRegisterSteps() {
+    const steps = document.querySelectorAll(".register-step");
+
+    steps.forEach((step, index) => {
+        step.classList.toggle("active", index === 0);
+    });
+}
+
+function getCurrentRegisterStep() {
+    const steps = document.querySelectorAll(".register-step");
+
+    return Array.from(steps).findIndex(step =>
+        step.classList.contains("active")
+    );
+}
+
+function showRegisterError(message) {
+    const error = document.getElementById("registerError");
+
+    if (error) {
+        error.textContent = message;
+    }
+}
+
+function showLoginError(message) {
+    const error = document.getElementById("loginError");
+
+    if (error) {
+        error.textContent = message;
+    }
+}
+
+function nextRegisterStep() {
+    const steps = document.querySelectorAll(".register-step");
+    const currentIndex = getCurrentRegisterStep();
+
+    if (currentIndex < 0 || currentIndex >= steps.length - 1) {
+        return;
+    }
+
+    const currentStep = steps[currentIndex];
+    const inputs = currentStep.querySelectorAll("input");
+
+    for (const input of inputs) {
+        if (!input.checkValidity()) {
+            input.reportValidity();
+            return;
+        }
+
+        if (!input.value.trim()) {
+            input.focus();
+            return;
+        }
+    }
+
+    if (currentIndex === 0) {
+        const usernameInput =
+            document.getElementById("registerUsername");
+
+        const username = usernameInput.value.trim().toLowerCase();
+        const users = getRegisteredUsers();
+
+        const exists = users.some(user =>
+            user.username.toLowerCase() === username
+        );
+
+        if (exists) {
+            showRegisterError("Username already exists.");
+            usernameInput.focus();
+            return;
+        }
+    }
+
+    if (currentIndex === 1) {
+        const emailInput =
+            document.getElementById("registerEmail");
+
+        const email = emailInput.value.trim().toLowerCase();
+        const users = getRegisteredUsers();
+
+        const exists = users.some(user =>
+            user.email.toLowerCase() === email
+        );
+
+        if (exists) {
+            showRegisterError("Email already registered.");
+            emailInput.focus();
+            return;
+        }
+    }
+
+    steps[currentIndex].classList.remove("active");
+    steps[currentIndex + 1].classList.add("active");
+
+    clearAuthErrors();
+}
+
+function previousRegisterStep() {
+    const steps = document.querySelectorAll(".register-step");
+    const currentIndex = getCurrentRegisterStep();
+
+    if (currentIndex <= 0) {
+        return;
+    }
+
+    steps[currentIndex].classList.remove("active");
+    steps[currentIndex - 1].classList.add("active");
+
+    clearAuthErrors();
+}
+
+function togglePassword(inputId, button) {
+    const input = document.getElementById(inputId);
+
+    if (!input) return;
+
+    if (input.type === "password") {
+        input.type = "text";
+
+        if (button) {
+            button.textContent = "Hide";
+        }
+    } else {
+        input.type = "password";
+
+        if (button) {
+            button.textContent = "Show";
+        }
+    }
+}
+
+function registerAccount(event) {
+    event.preventDefault();
+
+    const usernameInput =
+        document.getElementById("registerUsername");
+
+    const emailInput =
+        document.getElementById("registerEmail");
+
+    const passwordInput =
+        document.getElementById("registerPassword");
+
+    const confirmInput =
+        document.getElementById("confirmPassword");
+
+    if (!usernameInput || !emailInput ||
+        !passwordInput || !confirmInput) {
+        return;
+    }
+
+    const username = usernameInput.value.trim();
+    const email = emailInput.value.trim().toLowerCase();
+    const password = passwordInput.value;
+    const confirmPassword = confirmInput.value;
+
+    if (username.length < 3) {
+        showRegisterError(
+            "Username must be at least 3 characters."
+        );
+        return;
+    }
+
+    if (!/^[a-zA-Z0-9_]+$/.test(username)) {
+        showRegisterError(
+            "Username can only contain letters, numbers, and underscores."
+        );
+        return;
+    }
+
+    if (!emailInput.checkValidity()) {
+        showRegisterError("Enter a valid email address.");
+        return;
+    }
+
+    if (password.length < 6) {
+        showRegisterError(
+            "Password must be at least 6 characters."
+        );
+        return;
+    }
+
+    if (password !== confirmPassword) {
+        showRegisterError("Passwords do not match.");
+        return;
+    }
+
+    const users = getRegisteredUsers();
+
+    if (users.some(user =>
+        user.username.toLowerCase() === username.toLowerCase()
+    )) {
+        showRegisterError("Username already exists.");
+        return;
+    }
+
+    if (users.some(user =>
+        user.email.toLowerCase() === email
+    )) {
+        showRegisterError("Email already registered.");
+        return;
+    }
+
+    users.push({
+        username: username,
+        email: email,
+        password: password
+    });
+
+    saveRegisteredUsers(users);
+
+    alert("Account created successfully! Please login.");
+
+    const loginUsername =
+        document.getElementById("loginUsername");
+
+    if (loginUsername) {
+        loginUsername.value = username;
+    }
+
+    const loginPassword =
+        document.getElementById("loginPassword");
+
+    if (loginPassword) {
+        loginPassword.value = "";
+    }
+
+    showLogin();
+}
+
+function loginAccount(event) {
+    event.preventDefault();
+
+    const usernameInput =
+        document.getElementById("loginUsername");
+
+    const passwordInput =
+        document.getElementById("loginPassword");
+
+    if (!usernameInput || !passwordInput) {
+        return;
+    }
+
+    const usernameOrEmail =
+        usernameInput.value.trim().toLowerCase();
+
+    const password = passwordInput.value;
+
+    if (!usernameOrEmail || !password) {
+        showLoginError(
+            "Please enter your username/email and password."
+        );
+        return;
+    }
+
+    const users = getRegisteredUsers();
+
+    const user = users.find(account =>
+        account.username.toLowerCase() === usernameOrEmail ||
+        account.email.toLowerCase() === usernameOrEmail
+    );
+
+    if (!user) {
+        showLoginError("Account not found.");
+        return;
+    }
+
+    if (user.password !== password) {
+        showLoginError("Incorrect password.");
+        return;
+    }
+
+    localStorage.setItem(
+        AUTH_SESSION_KEY,
+        user.username
+    );
+
+    openAuthenticatedApp(user.username);
+}
+
+function openAuthenticatedApp(username) {
+    const authScreen = document.getElementById("authScreen");
+    const appShell = document.getElementById("appShell");
+
+    authScreen?.classList.add("hidden");
+    appShell?.classList.remove("hidden");
+
+    console.log("Logged in as:", username);
+
+    renderPrices();
+    renderBuyers();
+    renderReports();
+    renderAnalytics();
+    updateDashboard();
+}
+
+function logout() {
+    if (!confirm("Are you sure you want to logout?")) {
+        return;
+    }
+
+    localStorage.removeItem(AUTH_SESSION_KEY);
+
+    document.getElementById("appShell")?.classList.add("hidden");
+    document.getElementById("authScreen")?.classList.remove("hidden");
+
+    document.getElementById("loginForm")?.reset();
+
+    clearAuthErrors();
+    showLogin();
+}
+
+function checkAuthSession() {
+    const currentUser =
+        localStorage.getItem(AUTH_SESSION_KEY);
+
+    const authScreen =
+        document.getElementById("authScreen");
+
+    const appShell =
+        document.getElementById("appShell");
+
+    if (currentUser) {
+        authScreen?.classList.add("hidden");
+        appShell?.classList.remove("hidden");
+    } else {
+        authScreen?.classList.remove("hidden");
+        appShell?.classList.add("hidden");
+    }
+}
+
+function initializeAuthentication() {
+    const loginForm =
+        document.getElementById("loginForm");
+
+    const registerForm =
+        document.getElementById("registerForm");
+
+    if (loginForm) {
+        loginForm.addEventListener(
+            "submit",
+            loginAccount
+        );
+    }
+
+    if (registerForm) {
+        registerForm.addEventListener(
+            "submit",
+            registerAccount
+        );
+    }
+
+    checkAuthSession();
+}
+
+initializeAuthentication();
+
+
+/* =====================================
+   FISH PRICE DATA
+===================================== */
+
+const fishPrices = [
+    {fish:"Bangus", market:"Mamburao", price:220, status:"Regional reference"},
+    {fish:"Tilapia", market:"Mamburao", price:120, status:"Regional reference"},
+    {fish:"Galunggong", market:"Mamburao", price:215, status:"PSA provincial average"},
+    {fish:"Lumahan", market:"Mamburao", price:280, status:"BFAR reference"},
+    {fish:"Tambakol", market:"Mamburao", price:300, status:"Pending market price"},
+    {fish:"Tulingan", market:"Mamburao", price:220, status:"Pending market price"},
+    {fish:"Lapu-lapu", market:"Mamburao", price:520, status:"Pending market price"},
+    {fish:"Squid", market:"Mamburao", price:200, status:"Pending market price"},
+
+    {fish:"Bangus", market:"Sablayan", price:220, status:"Regional reference"},
+    {fish:"Tilapia", market:"Sablayan", price:120, status:"Regional reference"},
+    {fish:"Galunggong", market:"Sablayan", price:215, status:"Provincial reference"},
+    {fish:"Lumahan", market:"Sablayan", price:280, status:"BFAR reference"},
+    {fish:"Tambakol", market:"Sablayan", price:300, status:"Pending market price"},
+    {fish:"Tulingan", market:"Sablayan", price:220, status:"Pending market price"},
+    {fish:"Lapu-lapu", market:"Sablayan", price:500, status:"Pending market price"},
+    {fish:"Squid", market:"Sablayan", price:200, status:"Pending market price"},
+
+    {fish:"Bangus", market:"San Jose", price:220, status:"Regional reference"},
+    {fish:"Tilapia", market:"San Jose", price:120, status:"Regional reference"},
+    {fish:"Galunggong", market:"San Jose", price:215, status:"Provincial reference"},
+    {fish:"Lumahan", market:"San Jose", price:280, status:"BFAR reference"},
+    {fish:"Tambakol", market:"San Jose", price:300, status:"Regional reference - verify locally"},
+    {fish:"Tulingan", market:"San Jose", price:200, status:"Estimated - verify locally"},
+    {fish:"Lapu-lapu", market:"San Jose", price:500, status:"Reference price - verify locally"},
+    {fish:"Squid", market:"San Jose", price:180, status:"Historical local reference - verify current price"},
+
+    {fish:"Bangus", market:"Batangas", price:240, status:"DA regional reference"},
+    {fish:"Tilapia", market:"Batangas", price:160, status:"DA regional reference"},
+    {fish:"Galunggong", market:"Batangas", price:255, status:"PSA Batangas reference"},
+    {fish:"Lumahan", market:"Batangas", price:280, status:"BFAR reference"},
+    {fish:"Tambakol", market:"Batangas", price:340, status:"Public market comparison"},
+    {fish:"Tulingan", market:"Batangas", price:190, status:"Public market comparison"},
+    {fish:"Lapu-lapu", market:"Batangas", price:500, status:"Public market comparison"},
+    {fish:"Squid", market:"Batangas", price:250, status:"Public market comparison"}
+];
+
+
+/* =====================================
+   BUYERS
+===================================== */
+
+
+// Load administrator-managed price overrides shared through localStorage.
+try {
+    const adminPriceOverrides = JSON.parse(
+        localStorage.getItem("fishMarketPriceOverrides") || "{}"
+    );
+
+    fishPrices.forEach(item => {
+        const key = `${item.fish}::${item.market}`;
+        const override = adminPriceOverrides[key];
+
+        if (override && Number(override.price) > 0) {
+            item.price = Number(override.price);
+            item.status = override.status || "Admin updated";
+        }
+    });
+} catch (error) {
+    console.warn("Could not load administrator price overrides.", error);
+}
+
+const buyers = [
+    {
+        name:"D&L Seafoods",
+        address:"Barangay 7, Mamburao",
+        type:"BFAR-listed buying station",
+        status:"Available"
+    },
+    {
+        name:"Mathy Fish Buyer",
+        address:"6HFQ+HH2, Mamburao",
+        type:"Buyer listing - verify",
+        status:"Available"
+    },
+    {
+        name:"Ricky Fish Buyer",
+        address:"Salvador Street, Mamburao",
+        type:"Buyer listing - verify",
+        status:"Available"
+    },
+    {
+        name:"Mamburao Public Market",
+        address:"Rizal Street, Mamburao",
+        type:"Public Market",
+        status:"Available"
+    },
+    {
+        name:"Sitio Aroma Fishing Port",
+        address:"Barangay Tayamaan, Mamburao",
+        type:"Fishing Port",
+        status:"Available"
+    }
+];
+
+try {
+    const savedStatuses = JSON.parse(
+        localStorage.getItem("buyerStatuses") || "null"
+    );
+
+    if (savedStatuses) {
+        buyers.forEach(buyer => {
+            if (
+                savedStatuses[buyer.name] === "Available" ||
+                savedStatuses[buyer.name] === "Unavailable"
+            ) {
+                buyer.status = savedStatuses[buyer.name];
+            }
+        });
+    }
+} catch (error) {
+    console.log("Could not load buyer statuses.");
+}
+
+function saveBuyerStatuses() {
+    const statuses = {};
+
+    buyers.forEach(buyer => {
+        statuses[buyer.name] = buyer.status;
+    });
+
+    localStorage.setItem(
+        "buyerStatuses",
+        JSON.stringify(statuses)
+    );
+}
+
+function getAvailableBuyers() {
+    return buyers.filter(
+        buyer => buyer.status === "Available"
+    );
+}
+
+
+/* =====================================
+   REPORTS
+===================================== */
+
+let reports = [];
+
+try {
+    const savedReports = JSON.parse(
+        localStorage.getItem("fishReports") || "[]"
+    );
+
+    reports = Array.isArray(savedReports) ? savedReports : [];
+} catch (error) {
+    reports = [];
+}
+
+function saveReports() {
+    localStorage.setItem(
+        "fishReports",
+        JSON.stringify(reports)
+    );
+}
+ /* =====================================================
+   REGIONAL FISH CATCH REPORTS
+   Mamburao, Sablayan, San Jose, Batangas
+   Weekly, Monthly, Yearly
+   SIMULATED SAMPLE DATA FOR 2025
+===================================================== */
+
+const MAMBURAO_REPORTS_KEY = "fishMarketRegionalReports2025_v2";
+
+const mamburaoFishTypes = [
+    { species: "Galunggong", price: 120 },
+    { species: "Tamban", price: 90 },
+    { species: "Bangus", price: 180 },
+    { species: "Tilapia", price: 130 },
+    { species: "Alumahan", price: 200 },
+    { species: "Tuna", price: 220 }
+];
+
+/*
+   PUBLICLY DOCUMENTED FISHERFOLK /
+   ASSOCIATION REPRESENTATIVES
+
+   These names are sample references, not a verified
+   registry of individual fish catch contributors.
+*/
+
+const mamburaoFisherfolk = [
+    // MAMBURAO, OCCIDENTAL MINDORO
+    {
+        name: "Eric Christian D. Custodio",
+        location: "Mamburao"
+    },
+    {
+        name: "Samuel P. Flores",
+        location: "Mamburao"
+    },
+    {
+        name: "Erik L. Teguihanon",
+        location: "Mamburao"
+    },
+
+    // SABLAYAN, OCCIDENTAL MINDORO
+    {
+        name: "Ryan Acosta",
+        location: "Sablayan"
+    },
+
+    // SAN JOSE, OCCIDENTAL MINDORO
+    {
+        name: "Eduardo Santesteban",
+        location: "San Jose"
+    },
+    {
+        name: "Renato R. Oquindo",
+        location: "San Jose"
+    },
+
+    // BATANGAS
+    {
+        name: "Orlando Perez",
+        location: "Batangas"
+    },
+    {
+        name: "Landilo Magboo",
+        location: "Batangas"
+    },
+    {
+        name: "Silverio Bilaro",
+        location: "Batangas"
+    },
+    {
+        name: "Nasiano Dudas",
+        location: "Batangas"
+    },
+    {
+        name: "Nemesio Balmes",
+        location: "Batangas"
+    },
+    {
+        name: "Dalmacio Dote",
+        location: "Batangas"
+    },
+    {
+        name: "Nanding G. Daguis",
+        location: "Batangas"
+    },
+    {
+        name: "Loreto Arellano",
+        location: "Batangas"
+    },
+    {
+        name: "Faustino Abella",
+        location: "Batangas"
+    },
+    {
+        name: "Tranquilino Mariano",
+        location: "Batangas"
+    },
+    {
+        name: "Ervin Doremon",
+        location: "Batangas"
+    },
+    {
+        name: "Rolando Mendoza",
+        location: "Batangas"
+    },
+    {
+        name: "Eufronio C. Baylon",
+        location: "Batangas"
+    },
+    {
+        name: "Ronald Ebora",
+        location: "Batangas"
+    },
+    {
+        name: "Wilmer Gualberto",
+        location: "Batangas"
+    },
+    {
+        name: "Reine Garcia",
+        location: "Batangas"
+    }
+];
+
+const mamburaoBuyers = [
+    "D&L Seafoods",
+    "Mamburao Public Market",
+    "Mathy Fish Buyer",
+    "Ricky Fish Buyer",
+    "Sitio Aroma Fishing Port",
+    "Local Fish Vendors"
+];
+
+
+/* =====================================================
+   GENERATE SAMPLE REPORTS
+===================================================== */
+
+function generateMamburaoReports() {
+    const savedReports = localStorage.getItem(MAMBURAO_REPORTS_KEY);
+
+    if (savedReports) {
+        try {
+            return JSON.parse(savedReports);
+        } catch (error) {
+            console.error("Unable to read saved reports:", error);
+        }
+    }
+
+    const reports = [];
+
+    for (let month = 0; month < 12; month++) {
+        for (let week = 0; week < 4; week++) {
+            for (let fishIndex = 0; fishIndex < 3; fishIndex++) {
+
+                const fish = mamburaoFishTypes[
+                    (month + week + fishIndex) % mamburaoFishTypes.length
+                ];
+
+                const fisherfolk = mamburaoFisherfolk[
+                    (month * 12 + week * 3 + fishIndex) %
+                    mamburaoFisherfolk.length
+                ];
+
+                const quantity =
+                    80 + ((month * 37 + week * 23 + fishIndex * 41) % 220);
+
+                const price = fish.price;
+                const totalSales = quantity * price;
+                const day = 1 + (week * 7);
+
+                reports.push({
+                    id: `REG-${month + 1}-${week + 1}-${fishIndex + 1}`,
+                    fisherfolk: fisherfolk.name,
+                    species: fish.species,
+                    quantity: quantity,
+                    price: price,
+                    totalSales: totalSales,
+                    location: fisherfolk.location,
+                    buyer: mamburaoBuyers[
+                        (month + week + fishIndex) % mamburaoBuyers.length
+                    ],
+                    date: new Date(2025, month, day)
+                        .toISOString()
+                        .split("T")[0]
+                });
+            }
+        }
+    }
+
+    localStorage.setItem(
+        MAMBURAO_REPORTS_KEY,
+        JSON.stringify(reports)
+    );
+
+    return reports;
+}
+
+let mamburaoReports = generateMamburaoReports();
+
+
+/* =====================================================
+   DASHBOARD HTML
+===================================================== */
+
+function createMamburaoReportDashboard() {
+    const analyticsPage = document.getElementById("analytics");
+
+    if (!analyticsPage) {
+        console.error("Analytics section was not found.");
+        return;
+    }
+
+    const oldDashboard = document.getElementById("mamburao-report-dashboard");
+
+    if (oldDashboard) {
+        oldDashboard.remove();
+    }
+
+    const dashboard = document.createElement("div");
+
+    dashboard.id = "mamburao-report-dashboard";
+
+    dashboard.innerHTML = `
+        <style>
+            #mamburao-report-dashboard {
+                width: 100%;
+                padding: 20px;
+                color: #172333;
+                font-family: Arial, sans-serif;
+            }
+
+            #mamburao-report-dashboard .report-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 15px;
+                margin-bottom: 22px;
+            }
+
+            #mamburao-report-dashboard h2 {
+                font-size: 25px;
+                margin-bottom: 6px;
+            }
+
+            #mamburao-report-dashboard .subtitle {
+                color: #748294;
+                font-size: 14px;
+            }
+
+            #mamburao-report-dashboard .report-controls {
+                display: flex;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+
+            #mamburao-report-dashboard select,
+            #mamburao-report-dashboard button {
+                padding: 11px 14px;
+                border: 1px solid #dce3eb;
+                border-radius: 8px;
+                background: white;
+                font-size: 14px;
+            }
+
+            #mamburao-report-dashboard button {
+                background: #079bd5;
+                color: white;
+                border: none;
+                cursor: pointer;
+            }
+
+            #mamburao-report-dashboard .report-cards {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(150px, 1fr));
+                gap: 15px;
+                margin-bottom: 22px;
+            }
+
+            #mamburao-report-dashboard .report-card {
+                background: white;
+                padding: 20px;
+                border-radius: 12px;
+                border: 1px solid #e6ebf1;
+                box-shadow: 0 3px 12px rgba(0,0,0,.04);
+            }
+
+            #mamburao-report-dashboard .report-card p {
+                color: #748294;
+                font-size: 13px;
+                margin-bottom: 12px;
+            }
+
+            #mamburao-report-dashboard .report-card h3 {
+                font-size: 23px;
+                overflow-wrap: anywhere;
+            }
+
+            #mamburao-report-dashboard .report-panel {
+                background: white;
+                border: 1px solid #e6ebf1;
+                border-radius: 12px;
+                padding: 20px;
+                margin-bottom: 20px;
+                box-shadow: 0 3px 12px rgba(0,0,0,.04);
+            }
+
+            #mamburao-report-dashboard .report-panel h3 {
+                font-size: 18px;
+                margin-bottom: 18px;
+            }
+
+            #mamburao-report-dashboard .report-table-wrapper {
+                width: 100%;
+                overflow-x: auto;
+            }
+
+            #mamburao-report-dashboard table {
+                width: 100%;
+                border-collapse: collapse;
+                min-width: 850px;
+            }
+
+            #mamburao-report-dashboard th,
+            #mamburao-report-dashboard td {
+                padding: 13px;
+                border-bottom: 1px solid #edf0f4;
+                text-align: left;
+                font-size: 13px;
+                white-space: nowrap;
+            }
+
+            #mamburao-report-dashboard th {
+                background: #f5f8fb;
+                color: #526173;
+            }
+
+            #mamburao-report-dashboard .species-row {
+                margin-bottom: 17px;
+            }
+
+            #mamburao-report-dashboard .species-info {
+                display: flex;
+                justify-content: space-between;
+                margin-bottom: 7px;
+                font-size: 13px;
+            }
+
+            #mamburao-report-dashboard .bar-background {
+                width: 100%;
+                height: 11px;
+                background: #eaf0f5;
+                border-radius: 20px;
+                overflow: hidden;
+            }
+
+            #mamburao-report-dashboard .bar-fill {
+                height: 100%;
+                background: #079bd5;
+                border-radius: 20px;
+            }
+
+            #mamburao-report-dashboard .sample-note {
+                color: #748294;
+                font-size: 12px;
+                margin-top: 12px;
+            }
+
+            @media (max-width: 900px) {
+                #mamburao-report-dashboard .report-cards {
+                    grid-template-columns: repeat(2, 1fr);
+                }
+            }
+
+            @media (max-width: 500px) {
+                #mamburao-report-dashboard .report-cards {
+                    grid-template-columns: 1fr;
+                }
+            }
+        </style>
+
+        <div class="report-header">
+            <div>
+                <h2>Fish Catch Reports</h2>
+                <p class="subtitle">Regional Fish Production Analytics - 2025</p>
+            </div>
+
+            <div class="report-controls">
+                <select id="mamburaoPeriodType">
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly" selected>Monthly</option>
+                    <option value="yearly">Yearly</option>
+                </select>
+
+                <select id="mamburaoPeriodValue">
+                    <option value="all">All Months</option>
+                </select>
+
+                <button type="button" id="mamburaoPrintButton">
+                    Print Report
+                </button>
+            </div>
+        </div>
+
+        <div class="report-cards">
+            <div class="report-card">
+                <p>Total Fish Catch</p>
+                <h3 id="mamburaoTotalCatch">0 kg</h3>
+            </div>
+
+            <div class="report-card">
+                <p>Total Sales</p>
+                <h3 id="mamburaoTotalSales">₱0</h3>
+            </div>
+
+            <div class="report-card">
+                <p>Average Price</p>
+                <h3 id="mamburaoAveragePrice">₱0</h3>
+            </div>
+
+            <div class="report-card">
+                <p>Total Records</p>
+                <h3 id="mamburaoTotalRecords">0</h3>
+            </div>
+        </div>
+
+        <div class="report-panel">
+            <h3>Fish Production Summary - All Locations</h3>
+
+            <div id="mamburaoLocationSummary"></div>
+
+            <div id="mamburaoSpeciesChart"></div>
+
+            <p class="sample-note">
+                Note: These are simulated sample records for demonstration.
+                Names are sample references and catch quantities are not verified
+                official records.
+            </p>
+        </div>
+
+        <div class="report-panel">
+            <h3>Fish Catch Records</h3>
+
+            <div class="report-table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Fisherfolk</th>
+                            <th>Location</th>
+                            <th>Fish Species</th>
+                            <th>Quantity</th>
+                            <th>Price/Kg</th>
+                            <th>Total Sales</th>
+                            <th>Buyer</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="mamburaoReportTable"></tbody>
+                </table>
+            </div>
+        </div>
+    `;
+
+    analyticsPage.appendChild(dashboard);
+
+    document.getElementById("mamburaoPeriodType")
+        .addEventListener("change", updateMamburaoPeriodOptions);
+
+    document.getElementById("mamburaoPeriodValue")
+        .addEventListener("change", updateMamburaoDashboard);
+
+    document.getElementById("mamburaoPrintButton")
+        .addEventListener("click", printMamburaoReport);
+
+    updateMamburaoPeriodOptions();
+}
+
+
+/* =====================================================
+   PERIOD FILTER
+===================================================== */
+
+function updateMamburaoPeriodOptions() {
+    const type = document.getElementById("mamburaoPeriodType").value;
+    const select = document.getElementById("mamburaoPeriodValue");
+
+    select.innerHTML = "";
+
+    if (type === "weekly") {
+        select.innerHTML = `
+            <option value="all">All Weeks</option>
+            <option value="1">Week 1</option>
+            <option value="2">Week 2</option>
+            <option value="3">Week 3</option>
+            <option value="4">Week 4</option>
+        `;
+    }
+
+    if (type === "monthly") {
+        select.innerHTML = `
+            <option value="all">All Months</option>
+            <option value="0">January</option>
+            <option value="1">February</option>
+            <option value="2">March</option>
+            <option value="3">April</option>
+            <option value="4">May</option>
+            <option value="5">June</option>
+            <option value="6">July</option>
+            <option value="7">August</option>
+            <option value="8">September</option>
+            <option value="9">October</option>
+            <option value="10">November</option>
+            <option value="11">December</option>
+        `;
+    }
+
+    if (type === "yearly") {
+        select.innerHTML = `<option value="2025">2025</option>`;
+    }
+
+    updateMamburaoDashboard();
+}
+
+
+/* =====================================================
+   GET FILTERED REPORTS
+===================================================== */
+
+function getFilteredMamburaoReports() {
+    const type = document.getElementById("mamburaoPeriodType").value;
+    const value = document.getElementById("mamburaoPeriodValue").value;
+
+    return mamburaoReports.filter(report => {
+        const date = new Date(report.date + "T00:00:00");
+        const month = date.getMonth();
+        const week = Math.ceil(date.getDate() / 7);
+        const year = date.getFullYear();
+
+        if (type === "weekly") {
+            return value === "all" || week === Number(value);
+        }
+
+        if (type === "monthly") {
+            return value === "all" || month === Number(value);
+        }
+
+        if (type === "yearly") {
+            return year === Number(value);
+        }
+
+        return true;
+    });
+}
+
+
+/* =====================================================
+   UPDATE DASHBOARD
+===================================================== */
+
+function updateMamburaoDashboard() {
+    const reports = getFilteredMamburaoReports();
+
+    const totalCatch = reports.reduce(
+        (sum, report) => sum + Number(report.quantity), 0
+    );
+
+    const totalSales = reports.reduce(
+        (sum, report) => sum + Number(report.totalSales), 0
+    );
+
+    const averagePrice = totalCatch > 0
+        ? totalSales / totalCatch
+        : 0;
+
+    document.getElementById("mamburaoTotalCatch").textContent =
+        totalCatch.toLocaleString("en-PH") + " kg";
+
+    document.getElementById("mamburaoTotalSales").textContent =
+        "₱" + totalSales.toLocaleString("en-PH", {
+            maximumFractionDigits: 2
+        });
+
+    document.getElementById("mamburaoAveragePrice").textContent =
+        "₱" + averagePrice.toFixed(2);
+
+    document.getElementById("mamburaoTotalRecords").textContent =
+        reports.length.toLocaleString("en-PH");
+
+    renderMamburaoLocationSummary(reports);
+    renderMamburaoSpeciesChart(reports);
+    renderMamburaoReportTable(reports);
+}
+
+
+/* =====================================================
+   LOCATION SUMMARY
+===================================================== */
+
+function renderMamburaoLocationSummary(reports) {
+    const container = document.getElementById("mamburaoLocationSummary");
+
+    const locations = {};
+
+    reports.forEach(report => {
+        if (!locations[report.location]) {
+            locations[report.location] = 0;
+        }
+
+        locations[report.location] += Number(report.quantity);
+    });
+
+    container.innerHTML = Object.entries(locations).map(
+        ([location, quantity]) => `
+            <div class="species-row">
+                <div class="species-info">
+                    <strong>${location}</strong>
+                    <span>${quantity.toLocaleString("en-PH")} kg</span>
+                </div>
+            </div>
+        `
+    ).join("");
+}
+
+
+/* =====================================================
+   SPECIES CHART
+===================================================== */
+
+function renderMamburaoSpeciesChart(reports) {
+    const container = document.getElementById("mamburaoSpeciesChart");
+
+    const speciesTotals = {};
+
+    reports.forEach(report => {
+        speciesTotals[report.species] =
+            (speciesTotals[report.species] || 0) +
+            Number(report.quantity);
+    });
+
+    const entries = Object.entries(speciesTotals);
+
+    const highest = Math.max(
+        1,
+        ...entries.map(entry => entry[1])
+    );
+
+    if (entries.length === 0) {
+        container.innerHTML = "<p>No records available.</p>";
+        return;
+    }
+
+    container.innerHTML = entries.map(([species, quantity]) => {
+        const percentage = (quantity / highest) * 100;
+
+        return `
+            <div class="species-row">
+                <div class="species-info">
+                    <strong>${species}</strong>
+                    <span>${quantity.toLocaleString("en-PH")} kg</span>
+                </div>
+
+                <div class="bar-background">
+                    <div class="bar-fill" style="width:${percentage}%"></div>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+
+/* =====================================================
+   REPORT TABLE
+===================================================== */
+
+function renderMamburaoReportTable(reports) {
+    const tbody = document.getElementById("mamburaoReportTable");
+
+    if (reports.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8" style="text-align:center;">
+                    No records found.
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    tbody.innerHTML = reports.map(report => `
+        <tr>
+            <td>${report.date}</td>
+            <td>${report.fisherfolk}</td>
+            <td>${report.location}</td>
+            <td>${report.species}</td>
+            <td>${Number(report.quantity).toLocaleString("en-PH")} kg</td>
+            <td>₱${Number(report.price).toLocaleString("en-PH")}</td>
+            <td>₱${Number(report.totalSales).toLocaleString("en-PH")}</td>
+            <td>${report.buyer}</td>
+        </tr>
+    `).join("");
+}
+
+
+/* =====================================================
+   PRINT REPORT
+===================================================== */
+
+function printMamburaoReport() {
+    const reports = getFilteredMamburaoReports();
+
+    const totalCatch = reports.reduce(
+        (sum, report) => sum + Number(report.quantity), 0
+    );
+
+    const totalSales = reports.reduce(
+        (sum, report) => sum + Number(report.totalSales), 0
+    );
+
+    const rows = reports.map(report => `
+        <tr>
+            <td>${report.date}</td>
+            <td>${report.fisherfolk}</td>
+            <td>${report.location}</td>
+            <td>${report.species}</td>
+            <td>${report.quantity} kg</td>
+            <td>₱${report.price}</td>
+            <td>₱${report.totalSales.toLocaleString("en-PH")}</td>
+            <td>${report.buyer}</td>
+        </tr>
+    `).join("");
+
+    const printWindow = window.open("", "_blank");
+
+    if (!printWindow) {
+        alert("Please allow pop-ups to print the report.");
+        return;
+    }
+
+    printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Regional Fish Catch Reports</title>
+
+            <style>
+                body {
+                    font-family: Arial, sans-serif;
+                    padding: 25px;
+                }
+
+                h2, p {
+                    text-align: center;
+                }
+
+                table {
+                    width: 100%;
+                    border-collapse: collapse;
+                    margin-top: 25px;
+                }
+
+                th, td {
+                    border: 1px solid #ccc;
+                    padding: 8px;
+                    font-size: 12px;
+                    text-align: left;
+                }
+
+                th {
+                    background: #eaf3f8;
+                }
+            </style>
+        </head>
+
+        <body>
+            <h2>Fish Catch Reports</h2>
+            <p>Regional Fish Production Report - 2025</p>
+
+            <h3>Total Fish Catch: ${totalCatch.toLocaleString("en-PH")} kg</h3>
+            <h3>Total Sales: ₱${totalSales.toLocaleString("en-PH")}</h3>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Fisherfolk</th>
+                        <th>Location</th>
+                        <th>Species</th>
+                        <th>Quantity</th>
+                        <th>Price/Kg</th>
+                        <th>Total Sales</th>
+                        <th>Buyer</th>
+                    </tr>
+                </thead>
+
+                <tbody>${rows}</tbody>
+            </table>
+        </body>
+        </html>
+    `);
+
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.print();
+}
+
+
+/* =====================================================
+   START DASHBOARD
+===================================================== */
+
+if (document.readyState === "loading") {
+    document.addEventListener(
+        "DOMContentLoaded",
+        createMamburaoReportDashboard
+    );
+} else {
+    createMamburaoReportDashboard();
+}
+/* =====================================
+   HELPER FUNCTIONS
+===================================== */
+
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c => ({
+        "&":"&amp;",
+        "<":"&lt;",
+        ">":"&gt;",
+        '"':"&quot;",
+        "'":"&#39;"
+    })[c]);
+}
+
+
+/* =====================================
+   PAGE NAVIGATION
+===================================== */
+
+function showPage(page, button) {
+    document.querySelectorAll(".page").forEach(p => {
+        p.classList.remove("active");
+    });
+
+    document.querySelectorAll("nav button").forEach(b => {
+        b.classList.remove("active");
+    });
+
+    const selectedPage = document.getElementById(page);
+
+    if (!selectedPage) return;
+
+    selectedPage.classList.add("active");
+
+    if (button) {
+        button.classList.add("active");
+    }
+
+    if (page === "analytics") renderAnalytics();
+    if (page === "report") renderReports();
+    if (page === "prices") renderPrices();
+    if (page === "buyers") renderBuyers();
+
+    window.scrollTo({
+        top:0,
+        behavior:"smooth"
+    });
+}
+
+
+/* =====================================
+   MAP FUNCTIONS
+===================================== */
+
+function updateMap() {
+    const mapSelect = document.getElementById("mapSelect");
+    const mapFrame = document.getElementById("mapFrame");
+
+    if (!mapSelect || !mapFrame) return;
+
+    mapFrame.src =
+        "https://www.google.com/maps?q=" +
+        encodeURIComponent(mapSelect.value) +
+        "&output=embed";
+}
+
+function openMap() {
+    const mapButton = document.querySelector(
+        'nav button[onclick*="map"]'
+    );
+
+    showPage("map", mapButton);
+    updateMap();
+}
+
+function getBuyerMapURL(buyer) {
+    const location =
+        buyer.name + ", " +
+        buyer.address +
+        ", Mamburao, Occidental Mindoro, Philippines";
+
+    return "https://www.google.com/maps/search/?api=1&query=" +
+        encodeURIComponent(location);
+}
+
+function openBuyerLocation(index) {
+    const buyer = buyers[index];
+
+    if (!buyer) return;
+
+    const mapButton = document.querySelector(
+        'nav button[onclick*="map"]'
+    );
+
+    showPage("map", mapButton);
+
+    const mapFrame = document.getElementById("mapFrame");
+
+    if (mapFrame) {
+        const location =
+            buyer.name + ", " +
+            buyer.address +
+            ", Mamburao, Occidental Mindoro, Philippines";
+
+        mapFrame.src =
+            "https://www.google.com/maps?q=" +
+            encodeURIComponent(location) +
+            "&output=embed";
+    }
+
+    renderAvailableBuyerMapList();
+}
+
+function renderAvailableBuyerMapList() {
+    const mapFrame = document.getElementById("mapFrame");
+
+    if (!mapFrame) return;
+
+    let buyerMapList = document.getElementById("buyerMapList");
+
+    if (!buyerMapList) {
+        buyerMapList = document.createElement("div");
+        buyerMapList.id = "buyerMapList";
+        mapFrame.insertAdjacentElement("afterend", buyerMapList);
+    }
+
+    const availableBuyers = getAvailableBuyers();
+
+    if (availableBuyers.length === 0) {
+        buyerMapList.innerHTML = `
+            <h3>Available Buyers</h3>
+            <p>No buyers are currently marked as available.</p>
+        `;
+        return;
+    }
+
+    buyerMapList.innerHTML = `
+        <h3 style="margin-top:20px;">
+            Available Buyers (${availableBuyers.length})
+        </h3>
+
+        ${availableBuyers.map(buyer => `
+            <div class="buyer-card">
+                <h3>${escapeHTML(buyer.name)}</h3>
+                <p>📍 ${escapeHTML(buyer.address)}</p>
+                <p>${escapeHTML(buyer.type)}</p>
+
+                <p style="color:#20bd69;font-weight:bold;">
+                    ● Available
+                </p>
+
+                <a
+                    href="${getBuyerMapURL(buyer)}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    View on Google Maps
+                </a>
+            </div>
+        `).join("")}
+    `;
+}
+
+
+/* =====================================
+   FISH PRICE DASHBOARD
+   UPDATED LOCATION CARD VERSION
+===================================== */
+
+function renderPrices() {
+    const searchInput = document.getElementById("priceSearch");
+    const fishFilter = document.getElementById("fishFilter");
+    const marketFilter = document.getElementById("marketFilter");
+    const priceList = document.getElementById("priceList");
+
+    if (!priceList) return;
+
+    const search = searchInput
+        ? searchInput.value.trim().toLowerCase()
+        : "";
+
+    const fish = fishFilter
+        ? fishFilter.value
+        : "all";
+
+    const market = marketFilter
+        ? marketFilter.value
+        : "all";
+
+    /*
+       IMPORTANT:
+       Hindi na pinapalitan ang buong priceList.
+       Sa bawat location card lang ilalagay ang fish rows.
+    */
+
+    const locationCards = priceList.querySelectorAll(
+        ".price-location-card"
+    );
+
+    // Kung wala ang location-card HTML, huwag sirain ang existing layout.
+    if (!locationCards.length) {
+        console.warn(
+            "Location cards were not found. Check the price dashboard HTML."
+        );
+        return;
+    }
+
+    let totalVisible = 0;
+
+    locationCards.forEach(card => {
+        const location = card.dataset.location;
+
+        const fishContainer = card.querySelector(
+            ".location-fish-list"
+        );
+
+        if (!fishContainer) return;
+
+        const filteredFish = fishPrices.filter(item => {
+            const matchesLocation = item.market === location;
+
+            const matchesSearch =
+                item.fish.toLowerCase().includes(search) ||
+                item.market.toLowerCase().includes(search);
+
+            const matchesFish =
+                fish === "all" || item.fish === fish;
+
+            const matchesMarket =
+                market === "all" || item.market === market;
+
+            return (
+                matchesLocation &&
+                matchesSearch &&
+                matchesFish &&
+                matchesMarket
+            );
+        });
+
+        totalVisible += filteredFish.length;
+
+        fishContainer.innerHTML = filteredFish.length
+            ? filteredFish.map(item => `
+                <div class="location-fish-row">
+
+                    <div class="location-fish-info">
+                        <h4 class="fish-name">
+                            ${escapeHTML(item.fish)}
+                        </h4>
+
+                        <small class="fish-status">
+                            ${escapeHTML(item.status)}
+                        </small>
+                    </div>
+
+                    <div class="location-fish-price">
+                        ₱${Number(item.price).toLocaleString("en-PH")}/kg
+                    </div>
+
+                </div>
+            `).join("")
+            : `
+                <p class="no-fish-results">
+                    No fish prices found.
+                </p>
+            `;
+
+        // Itago ang location card kapag walang matching result.
+        card.style.display = filteredFish.length ? "" : "none";
+    });
+
+    // Update last updated text, kung mayroon sa HTML.
+    const lastUpdated = document.getElementById("lastUpdated");
+
+    if (lastUpdated) {
+        lastUpdated.textContent =
+            "Last updated: " +
+            new Date().toLocaleString("en-PH", {
+                dateStyle:"medium",
+                timeStyle:"short"
+            });
+    }
+
+    // Optional result counter, kung mayroon sa HTML.
+    const priceResultCount =
+        document.getElementById("priceResultCount");
+
+    if (priceResultCount) {
+        priceResultCount.textContent =
+            totalVisible + " fish prices found";
+    }
+}
+
+
+/* =====================================
+   PRICE FILTER EVENTS
+===================================== */
+
+document.getElementById("priceSearch")
+    ?.addEventListener("input", renderPrices);
+
+document.getElementById("fishFilter")
+    ?.addEventListener("change", renderPrices);
+
+document.getElementById("marketFilter")
+    ?.addEventListener("change", renderPrices);
+
+
+/* =====================================
+   BUYERS
+===================================== */
+
+function renderBuyers() {
+    const buyerSearch = document.getElementById("buyerSearch");
+    const buyerList = document.getElementById("buyerList");
+
+    if (!buyerSearch || !buyerList) return;
+
+    const search = buyerSearch.value.toLowerCase();
+
+    const filtered = buyers
+        .map((buyer, index) => ({
+            ...buyer,
+            originalIndex:index
+        }))
+        .filter(b =>
+            b.name.toLowerCase().includes(search) ||
+            b.address.toLowerCase().includes(search)
+        );
+
+    buyerList.innerHTML = filtered.length
+        ? filtered.map(b => `
+            <div class="buyer-card">
+                <h3>${escapeHTML(b.name)}</h3>
+
+                <p>📍 ${escapeHTML(b.address)}</p>
+                <p>${escapeHTML(b.type)}</p>
+
+                <p>
+                    Status:
+                    <strong style="
+                        color:${b.status === "Available" ? "#20bd69" : "#e74c3c"};
+                    ">
+                        ${b.status}
+                    </strong>
+                </p>
+
+               
+
+                <button onclick="openBuyerLocation(${b.originalIndex})">
+                    View Location
+                </button>
+            </div>
+        `).join("")
+        : "<p>No buyers found.</p>";
+}
+
+function toggleBuyerStatus(index) {
+    const buyer = buyers[index];
+
+    if (!buyer) return;
+
+    buyer.status =
+        buyer.status === "Available"
+            ? "Unavailable"
+            : "Available";
+
+    saveBuyerStatuses();
+
+    renderBuyers();
+    updateDashboard();
+
+    if (document.getElementById("buyerMapList")) {
+        renderAvailableBuyerMapList();
+    }
+}
+
+document.getElementById("buyerSearch")
+    ?.addEventListener("input", renderBuyers);
+
+
+/* =====================================
+   CATCH REPORT FORM
+===================================== */
+
+const catchDateInput = document.getElementById("catchDate");
+
+if (catchDateInput) {
+    const today = new Date();
+
+    catchDateInput.value =
+        today.getFullYear() + "-" +
+        String(today.getMonth() + 1).padStart(2, "0") + "-" +
+        String(today.getDate()).padStart(2, "0");
+}
+
+document.getElementById("catchForm")
+    ?.addEventListener("submit", function(e) {
+        e.preventDefault();
+
+        const buyerName =
+            document.getElementById("sellingLocation").value;
+
+        const selectedBuyer = buyers.find(
+            b => b.name === buyerName
+        );
+
+        const report = {
+            id:Date.now(),
+
+            name:
+                document.getElementById("fisherName").value.trim(),
+
+            species:
+                document.getElementById("species").value,
+
+            quantity:
+                Number(document.getElementById("quantity").value),
+
+            price:
+                Number(document.getElementById("sellingPrice").value),
+
+            location:buyerName,
+
+            address:selectedBuyer
+                ? selectedBuyer.address
+                : "Address not available",
+
+            date:
+                document.getElementById("catchDate").value,
+
+            notes:
+                document.getElementById("notes").value.trim()
+        };
+
+        if (
+            report.quantity <= 0 ||
+            report.price <= 0 ||
+            !report.name ||
+            !report.species ||
+            !report.location ||
+            !report.date
+        ) {
+            alert("Please complete all fields correctly.");
+            return;
+        }
+
+        reports.unshift(report);
+
+        saveReports();
+
+        alert("Report submitted successfully!");
+
+        this.reset();
+
+        const today = new Date();
+
+        document.getElementById("catchDate").value =
+            today.getFullYear() + "-" +
+            String(today.getMonth() + 1).padStart(2, "0") + "-" +
+            String(today.getDate()).padStart(2, "0");
+
+        renderReports();
+        renderAnalytics();
+        updateDashboard();
+
+        const analyticsButton = document.querySelector(
+            'nav button[onclick*="analytics"]'
+        );
+
+        showPage("analytics", analyticsButton);
+    });
+
+
+/* =====================================
+   REPORT DISPLAY
+===================================== */
+ 
+function renderReports() {
+    const container = document.getElementById("myReports");
+
+    if (!container) return;
+
+    container.innerHTML = reports.length
+        ? reports.map(r => `
+            <div class="report-item">
+                <h3>
+                    ${escapeHTML(r.species)} - ${r.quantity} kg
+                </h3>
+
+                <p>Fisherfolk: ${escapeHTML(r.name)}</p>
+                <p>Buyer: ${escapeHTML(r.location)}</p>
+
+                <p>
+                    Address: ${escapeHTML(r.address || "Address not available")}
+                </p>
+
+                <p>Price: ₱${Number(r.price).toLocaleString()}/kg</p>
+                <p>Date: ${escapeHTML(r.date)}</p>
+
+                <p>
+                    Total: ₱${(r.quantity * r.price).toLocaleString()}
+                </p>
+
+                ${r.notes ? `
+                    <p>Notes: ${escapeHTML(r.notes)}</p>
+                ` : ""}
+            </div>
+        `).join("")
+        : "<p>No reports submitted.</p>";
+}
+
+
+
+/* =====================================
+   ANALYTICS
+===================================== */
+
+function renderAnalytics() {
+    const totalKg = reports.reduce(
+        (sum, r) => sum + Number(r.quantity || 0), 0
+    );
+
+    const totalSales = reports.reduce(
+        (sum, r) => sum + (Number(r.quantity || 0) * Number(r.price || 0)), 0
+    );
+
+    const average = reports.length
+        ? reports.reduce((sum, r) => sum + Number(r.price || 0), 0) / reports.length
+        : 0;
+
+    const analyticsCatch = document.getElementById("analyticsCatch");
+    const analyticsReports = document.getElementById("analyticsReports");
+    const averagePrice = document.getElementById("averagePrice");
+    const totalSalesElement = document.getElementById("totalSales");
+
+    if (analyticsCatch) analyticsCatch.textContent = totalKg + " kg";
+    if (analyticsReports) analyticsReports.textContent = reports.length;
+    if (averagePrice) averagePrice.textContent = "₱" + average.toFixed(2);
+
+    if (totalSalesElement) {
+        totalSalesElement.textContent = "₱" + totalSales.toLocaleString();
+    }
+
+    const totals = {};
+
+    reports.forEach(r => {
+        totals[r.species] =
+            (totals[r.species] || 0) + Number(r.quantity || 0);
+    });
+
+    const max = Math.max(1, ...Object.values(totals));
+
+    const speciesChart = document.getElementById("speciesChart");
+
+    if (speciesChart) {
+        speciesChart.innerHTML = Object.entries(totals).length
+            ? Object.entries(totals).map(([name, kg]) => `
+                <p>${escapeHTML(name)} - ${kg} kg</p>
+
+                <div style="
+                    height:12px;
+                    background:#edf1f5;
+                    border-radius:20px;
+                    margin:8px 0 15px;
+                ">
+                    <div style="
+                        height:12px;
+                        width:${kg / max * 100}%;
+                        background:#079bd5;
+                        border-radius:20px;
+                    "></div>
+                </div>
+            `).join("")
+            : "<p>No catch data available.</p>";
+    }
+
+    const analyticsList = document.getElementById("analyticsList");
+
+    if (analyticsList) {
+        analyticsList.innerHTML = reports.length
+            ? reports.map(r => `
+                <div class="report-item">
+
+                    <h3>
+                        ${escapeHTML(r.species)} - ${r.quantity} kg
+                    </h3>
+
+                    <p>Fisherfolk: ${escapeHTML(r.name)}</p>
+                    <p>Buyer: ${escapeHTML(r.location)}</p>
+
+                    <p>
+                        Address: ${escapeHTML(r.address || "Address not available")}
+                    </p>
+
+                    <p>Price: ₱${Number(r.price).toLocaleString()}/kg</p>
+                    <p>Date: ${escapeHTML(r.date)}</p>
+
+                    <p>
+                        Total: ₱${(r.quantity * r.price).toLocaleString()}
+                    </p>
+
+                    ${r.notes ? `
+                        <p>Notes: ${escapeHTML(r.notes)}</p>
+                    ` : ""}
+
+                     
+
+                </div>
+            `).join("")
+            : "<p>No reports submitted yet.</p>";
+    }
+}
+
+
+/* =====================================
+   MAIN DASHBOARD
+===================================== */
+
+function updateDashboard() {
+    if (fishPrices.length > 0) {
+        const highest = fishPrices.reduce(
+            (a, b) => a.price > b.price ? a : b
+        );
+
+        const lowest = fishPrices.reduce(
+            (a, b) => a.price < b.price ? a : b
+        );
+
+        const highestElement = document.getElementById("highest");
+        const highestFishElement = document.getElementById("highestFish");
+        const lowestElement = document.getElementById("lowest");
+        const lowestFishElement = document.getElementById("lowestFish");
+
+        if (highestElement) {
+            highestElement.textContent = "₱" + highest.price;
+        }
+
+        if (highestFishElement) {
+            highestFishElement.textContent =
+                highest.fish + " - " + highest.market;
+        }
+
+        if (lowestElement) {
+            lowestElement.textContent = "₱" + lowest.price;
+        }
+
+        if (lowestFishElement) {
+            lowestFishElement.textContent =
+                lowest.fish + " - " + lowest.market;
+        }
+    }
+
+    const totalCatch = reports.reduce(
+        (sum, r) => sum + Number(r.quantity || 0), 0
+    );
+
+    const totalCatchElement = document.getElementById("totalCatch");
+
+    if (totalCatchElement) {
+        totalCatchElement.textContent = totalCatch + " kg";
+    }
+
+    const availableCount = getAvailableBuyers().length;
+    const buyerCountElement = document.getElementById("buyerCount");
+
+    if (buyerCountElement) {
+        buyerCountElement.textContent = availableCount;
+    }
+
+    const homeMarkets = document.getElementById("homeMarkets");
+
+    if (homeMarkets) {
+        homeMarkets.innerHTML = `
+            <div class="card">
+                <h3>Mamburao Public Market</h3>
+                <p>Rizal Street, Mamburao</p>
+            </div>
+
+            <div class="card">
+                <h3>Sitio Aroma Fishing Port</h3>
+                <p>Barangay Tayamaan, Mamburao</p>
+            </div>
+        `;
+    }
+
+    const homeBuyers = document.getElementById("homeBuyers");
+
+    if (homeBuyers) {
+        homeBuyers.innerHTML = buyers.slice(0, 3).map(b => {
+            const index = buyers.indexOf(b);
+
+            return `
+                <div class="card">
+                    <h3>${escapeHTML(b.name)}</h3>
+
+                    <p>${escapeHTML(b.address)}</p>
+
+                    <p style="
+                        color:${b.status === "Available" ? "#20bd69" : "#e74c3c"};
+                        font-weight:bold;
+                    ">
+                        ● ${b.status}
+                    </p>
+
+                    <button onclick="openBuyerLocation(${index})">
+                        View Location
+                    </button>
+                </div>
+            `;
+        }).join("");
+    }
+}
+
+
+/* =====================================
+   HIGHEST AND LOWEST PRICE
+===================================== */
+
+function openHighestPrice() {
+    if (!fishPrices.length) return;
+
+    const highest = fishPrices.reduce(
+        (a, b) => b.price > a.price ? b : a
+    );
+
+    const search = document.getElementById("priceSearch");
+    const fish = document.getElementById("fishFilter");
+    const market = document.getElementById("marketFilter");
+
+    if (search) search.value = highest.fish;
+    if (fish) fish.value = "all";
+    if (market) market.value = highest.market;
+
+    const pricesButton = document.querySelector(
+        'nav button[onclick*="prices"]'
+    );
+
+    showPage("prices", pricesButton);
+    renderPrices();
+}
+
+function openLowestPrice() {
+    if (!fishPrices.length) return;
+
+    const lowest = fishPrices.reduce(
+        (a, b) => b.price < a.price ? b : a
+    );
+
+    const search = document.getElementById("priceSearch");
+    const fish = document.getElementById("fishFilter");
+    const market = document.getElementById("marketFilter");
+
+    if (search) search.value = lowest.fish;
+    if (fish) fish.value = "all";
+    if (market) market.value = lowest.market;
+
+    const pricesButton = document.querySelector(
+        'nav button[onclick*="prices"]'
+    );
+
+    showPage("prices", pricesButton);
+    renderPrices();
+}
+
+function openTotalCatch() {
+    const reportButton = document.querySelector(
+        'nav button[onclick*="report"]'
+    );
+
+    showPage("report", reportButton);
+
+    renderReports();
+
+    const reportsSection = document.getElementById("myReports");
+
+    if (reportsSection) {
+        reportsSection.scrollIntoView({
+            behavior:"smooth",
+            block:"start"
+        });
+    }
+}
+
+
+/* =====================================
+   ALL BUYER LOCATIONS
+===================================== */
+
+function openAllBuyerLocations() {
+    const mapButton = document.querySelector(
+        'nav button[onclick*="map"]'
+    );
+
+    showPage("map", mapButton);
+
+    const availableBuyers = getAvailableBuyers();
+    const mapFrame = document.getElementById("mapFrame");
+
+    if (availableBuyers.length > 0 && mapFrame) {
+        const firstBuyer = availableBuyers[0];
+
+        const location =
+            firstBuyer.name + ", " +
+            firstBuyer.address +
+            ", Mamburao, Occidental Mindoro, Philippines";
+
+        mapFrame.src =
+            "https://www.google.com/maps?q=" +
+            encodeURIComponent(location) +
+            "&output=embed";
+    } else if (mapFrame) {
+        mapFrame.src =
+            "https://www.google.com/maps?q=Mamburao,Occidental+Mindoro&output=embed";
+    }
+
+    renderAvailableBuyerMapList();
+}
+
+
+/* =====================================
+   INITIAL RENDER
+===================================== */
+
+renderPrices();
+renderBuyers();
+renderReports();
+renderAnalytics();
+updateDashboard();
+ /* =====================================================
+   FISHMARKET CONNECT AI CHATBOT
+   COMPLETE SYSTEM KNOWLEDGE + LIVE DATA CONTEXT
+===================================================== */
+
+const chatForm = document.getElementById("chatForm");
+const chatInput = document.getElementById("chatInput");
+const chatMessages = document.getElementById("chatMessages");
+const chatSendButton = document.getElementById("chatSendButton");
+
+const CHATBOT_API_URL = (() => {
+    const host = window.location.hostname;
+    const port = window.location.port;
+
+    if (host === "localhost" || host === "127.0.0.1") {
+        return "http://localhost:3000/api/chat";
+    }
+
+    if (["5500", "5501", "5502"].includes(port)) {
+        return `http://${host}:3000/api/chat`;
+    }
+
+    return `${window.location.origin}/api/chat`;
+})();
+
+let chatHistory = [];
+
+/* =====================================================
+   COMPLETE SYSTEM KNOWLEDGE
+===================================================== */
+
+const FISHMARKET_SYSTEM_KNOWLEDGE = {
+    systemName: "FishMarket Connect",
+    purpose: "A fish market information and fish catch reporting web application for fisherfolk and market users.",
+
+    navigation: [
+        {
+            name: "Home",
+            pageId: "home",
+            purpose: "Dashboard overview of fish prices, total catch, buyer locations, nearby markets, and featured buyers."
+        },
+        {
+            name: "Prices",
+            pageId: "prices",
+            purpose: "Fish Price Dashboard showing fish species and listed prices grouped by Mamburao, Sablayan, San Jose, and Batangas."
+        },
+        {
+            name: "Casas / Buyers",
+            pageId: "buyers",
+            purpose: "Searchable list of fish buyers and casas, with address, buyer type, availability status, and map navigation."
+        },
+        {
+            name: "Map",
+            pageId: "map",
+            purpose: "Embedded Google Map with selectable public fish market locations in Mamburao, Sablayan, San Jose, and Batangas."
+        },
+        {
+            name: "Report",
+            pageId: "report",
+            purpose: "Fish Catch Report form that records fisherfolk name, fish species, quantity in kilograms, selling price per kilo, buyer/casa/market, catch date, and notes."
+        },
+        {
+            name: "Reports",
+            pageId: "analytics",
+            purpose: "Analytics dashboard showing total catch, total reports, average price, total sales, catch volume by species, and recent submitted reports."
+        },
+        {
+            name: "AI Chatbot",
+            pageId: "chatbot",
+            purpose: "Assistant that explains system features and answers questions using the data context supplied with each request."
+        }
+    ],
+
+    homeFeatures: [
+        "Highest Price card",
+        "Lowest Price card",
+        "Total Catch card",
+        "Buyer Locations card",
+        "Nearby Markets list",
+        "Featured Buyers list"
+    ],
+
+    priceLocations: [
+        "Mamburao",
+        "Sablayan",
+        "San Jose",
+        "Batangas"
+    ],
+
+    priceFeatures: [
+        "Fish Price Dashboard",
+        "Fish species and price per kilogram",
+        "Price status/reference label",
+        "Search and fish/location filters"
+    ],
+
+    buyerFeatures: [
+        "Buyer name",
+        "Address or location description",
+        "Buyer type",
+        "Available or Unavailable status",
+        "Search by buyer name or location",
+        "View buyer location on the map"
+    ],
+
+    mapLocations: [
+        {
+            name: "Mamburao Fish Market",
+            address: "Mamburao Public Market, Mamburao, Occidental Mindoro, Philippines"
+        },
+        {
+            name: "Sablayan Fish Market",
+            address: "Sablayan Public Market, Sablayan, Occidental Mindoro, Philippines"
+        },
+        {
+            name: "San Jose Fish Market",
+            address: "San Jose Public Market, San Jose, Occidental Mindoro, Philippines"
+        },
+        {
+            name: "Batangas Fish Market",
+            address: "New Batangas City Public Market, Batangas City, Philippines"
+        }
+    ],
+
+    catchReportFields: [
+        "Fisherfolk Name",
+        "Fish Species",
+        "Quantity (kg)",
+        "Price per kilo (PHP)",
+        "Buyer / Casa / Market",
+        "Catch Date",
+        "Notes"
+    ],
+
+    analyticsFeatures: [
+        "Total Catch in kilograms",
+        "Total Reports",
+        "Average Price per kilogram",
+        "Total Sales",
+        "Catch Volume by Species",
+        "Recent Reports",
+        "Regional sample reports with weekly, monthly, and yearly filters"
+    ],
+
+    accuracyRules: [
+        "Use actualSubmittedReports for actual user-submitted catch records.",
+        "Use regionalSampleReports only when the user specifically asks about the regional 2025 sample dashboard or sample data.",
+        "Never combine actual submitted reports and simulated sample reports unless the user explicitly requests a combined total.",
+        "Never describe simulated fisherfolk names or sample catch quantities as verified real people or official catch records.",
+        "Distinguish number of report records from number of unique fisherfolk.",
+        "Use catchDate as the date the fish was caught.",
+        "Calculate totals from the supplied records. Do not invent missing values.",
+        "Fish price entries may be regional references, estimates, or pending verification. Include their status label when relevant.",
+        "Buyer status means the status saved in this browser's current application data. It is not proof of real-time business operation.",
+        "If the supplied data does not answer a question, clearly say that the information is not available in the current system data.",
+        "Do not claim to update, submit, delete, or change anything. The user must perform those actions through the application controls."
+    ]
+};
+
+/* =====================================================
+   CHAT MESSAGE DISPLAY
+===================================================== */
+
+function addChatMessage(message, sender) {
+    if (!chatMessages) return null;
+
+    const messageDiv = document.createElement("div");
+
+    messageDiv.className = sender === "user"
+        ? "chat-message user-message"
+        : "chat-message bot-message";
+
+    const avatar = document.createElement("div");
+    avatar.className = "message-avatar";
+    avatar.textContent = sender === "user" ? "You" : "AI";
+
+    const content = document.createElement("div");
+    content.className = "message-content";
+
+    const name = document.createElement("strong");
+    name.textContent = sender === "user"
+        ? "You"
+        : "FishMarket AI";
+
+    const paragraph = document.createElement("p");
+    paragraph.textContent = String(message ?? "");
+
+    content.appendChild(name);
+    content.appendChild(paragraph);
+
+    messageDiv.appendChild(avatar);
+    messageDiv.appendChild(content);
+
+    chatMessages.appendChild(messageDiv);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    return messageDiv;
+}
+
+/* =====================================================
+   ACTUAL USER-SUBMITTED CATCH REPORTS
+   Source: localStorage fishReports
+===================================================== */
+
+function getActualCatchReports() {
+    if (!Array.isArray(reports)) return [];
+
+    return reports.map((report, index) => {
+        const quantity = Number(report.quantity || 0);
+        const price = Number(report.price || 0);
+
+        return {
+            id: report.id ?? null,
+            fisherfolk: report.name || "Not recorded",
+            fish: report.species || "Not recorded",
+            quantityKg: quantity,
+            pricePerKg: price,
+            totalSales: quantity * price,
+            buyerCasaOrMarket: report.location || "Not recorded",
+            address: report.address || "Not recorded",
+            catchDate: report.date || "Not recorded",
+            notes: report.notes || "",
+            currentListPosition: index + 1,
+            recordSource: "ACTUAL USER-SUBMITTED REPORT"
+        };
+    });
+}
+
+/* =====================================================
+   REGIONAL SAMPLE REPORTS
+   SIMULATED SAMPLE DATA FOR 2025
+===================================================== */
+
+function getRegionalSampleReports() {
+    if (!Array.isArray(mamburaoReports)) return [];
+
+    return mamburaoReports.map(report => ({
+        id: report.id ?? null,
+        fisherfolk: report.fisherfolk || "Not recorded",
+        fish: report.species || "Not recorded",
+        quantityKg: Number(report.quantity || 0),
+        pricePerKg: Number(report.price || 0),
+        totalSales: Number(report.totalSales || 0),
+        location: report.location || "Not recorded",
+        buyer: report.buyer || "Not recorded",
+        catchDate: report.date || "Not recorded",
+        recordSource: "SIMULATED REGIONAL SAMPLE DATA - 2025"
+    }));
+}
+
+/* =====================================================
+   DATE-BASED SUMMARIES FOR ACTUAL REPORTS
+===================================================== */
+
+function getActualReportDateSummaries(actualReports) {
+    const valid = actualReports.filter(report =>
+        report.catchDate &&
+        report.catchDate !== "Not recorded" &&
+        !Number.isNaN(
+            new Date(`${report.catchDate}T00:00:00`).getTime()
+        )
+    );
+
+    const byMonth = {};
+    const byYear = {};
+    const byWeek = {};
+
+    valid.forEach(report => {
+        const date = new Date(`${report.catchDate}T00:00:00`);
+
+        const year = String(date.getFullYear());
+
+        const month =
+            `${year}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+
+        const start = new Date(date);
+        const day = (date.getDay() + 6) % 7;
+
+        start.setDate(date.getDate() - day);
+
+        const weekStart = [
+            start.getFullYear(),
+            String(start.getMonth() + 1).padStart(2, "0"),
+            String(start.getDate()).padStart(2, "0")
+        ].join("-");
+
+        const add = (bucket, key) => {
+            if (!bucket[key]) {
+                bucket[key] = {
+                    reportCount: 0,
+                    totalCatchKg: 0,
+                    totalSales: 0
+                };
+            }
+
+            bucket[key].reportCount += 1;
+            bucket[key].totalCatchKg += report.quantityKg;
+            bucket[key].totalSales += report.totalSales;
+        };
+
+        add(byYear, year);
+        add(byMonth, month);
+        add(byWeek, `Week starting ${weekStart}`);
+    });
+
+    return {
+        byWeek,
+        byMonth,
+        byYear
+    };
+}
+
+/* =====================================================
+   COMPLETE LIVE SYSTEM DATA CONTEXT
+===================================================== */
+
+function getFishMarketContext() {
+    const actualReports = getActualCatchReports();
+    const regionalReports = getRegionalSampleReports();
+
+    const currentFishPrices = Array.isArray(fishPrices)
+        ? fishPrices
+        : [];
+
+    const currentBuyers = Array.isArray(buyers)
+        ? buyers
+        : [];
+
+    const totalCatchKg = actualReports.reduce(
+        (sum, report) => sum + report.quantityKg,
+        0
+    );
+
+    const totalSales = actualReports.reduce(
+        (sum, report) => sum + report.totalSales,
+        0
+    );
+
+    const averagePricePerKg = actualReports.length
+        ? actualReports.reduce(
+            (sum, report) => sum + report.pricePerKg,
+            0
+        ) / actualReports.length
+        : 0;
+
+    const uniqueFisherfolk = [
+        ...new Set(
+            actualReports
+                .map(report => report.fisherfolk)
+                .filter(name =>
+                    name && name !== "Not recorded"
+                )
+        )
+    ];
+
+    const speciesSummary = {};
+
+    actualReports.forEach(report => {
+        const species = report.fish;
+
+        if (!speciesSummary[species]) {
+            speciesSummary[species] = {
+                reportCount: 0,
+                totalCatchKg: 0,
+                uniqueFisherfolk: []
+            };
+        }
+
+        speciesSummary[species].reportCount += 1;
+        speciesSummary[species].totalCatchKg += report.quantityKg;
+
+        if (
+            report.fisherfolk !== "Not recorded" &&
+            !speciesSummary[species].uniqueFisherfolk.includes(
+                report.fisherfolk
+            )
+        ) {
+            speciesSummary[species].uniqueFisherfolk.push(
+                report.fisherfolk
+            );
+        }
+    });
+
+    const highestPrice = currentFishPrices.length
+        ? currentFishPrices.reduce((best, item) =>
+            Number(item.price) > Number(best.price)
+                ? item
+                : best
+        )
+        : null;
+
+    const lowestPrice = currentFishPrices.length
+        ? currentFishPrices.reduce((best, item) =>
+            Number(item.price) < Number(best.price)
+                ? item
+                : best
+        )
+        : null;
+
+    const availableBuyers = currentBuyers.filter(
+        buyer => buyer.status === "Available"
+    );
+
+    return {
+        knowledge: FISHMARKET_SYSTEM_KNOWLEDGE,
+
+        liveSystemData: {
+            generatedAt: new Date().toISOString(),
+marketLocations: [
+    {
+        name: "Mamburao Public Market",
+        municipality: "Mamburao",
+        province: "Occidental Mindoro",
+        country: "Philippines"
+    },
+    {
+        name: "Sablayan Public Market",
+        municipality: "Sablayan",
+        province: "Occidental Mindoro",
+        country: "Philippines"
+    },
+    {
+        name: "San Jose Public Market",
+        municipality: "San Jose",
+        province: "Occidental Mindoro",
+        country: "Philippines"
+    },
+    {
+        name: "New Batangas City Public Market",
+        municipality: "Batangas City",
+        province: "Batangas",
+        country: "Philippines"
+    }
+],
+            home: {
+                highestListedPrice: highestPrice
+                    ? {
+                        fish: highestPrice.fish,
+                        location: highestPrice.market,
+                        pricePerKg: Number(highestPrice.price),
+                        status: highestPrice.status
+                    }
+                    : null,
+
+                lowestListedPrice: lowestPrice
+                    ? {
+                        fish: lowestPrice.fish,
+                        location: lowestPrice.market,
+                        pricePerKg: Number(lowestPrice.price),
+                        status: lowestPrice.status
+                    }
+                    : null,
+
+                totalActualCatchKg: totalCatchKg,
+                availableBuyerCount: availableBuyers.length,
+
+                nearbyMarkets: [
+                    {
+                        name: "Mamburao Public Market",
+                        address: "Rizal Street, Mamburao"
+                    },
+                    {
+                        name: "Sitio Aroma Fishing Port",
+                        address: "Barangay Tayamaan, Mamburao"
+                    }
+
+                    
+                ],
+
+
+                featuredBuyers: currentBuyers.slice(0, 3)
+            },
+
+            fishPrices: currentFishPrices.map(item => ({
+                fish: item.fish,
+                location: item.market,
+                pricePerKg: Number(item.price),
+                status: item.status
+            })),
+
+            buyers: currentBuyers.map(buyer => ({
+                name: buyer.name,
+                address: buyer.address,
+                type: buyer.type,
+                status: buyer.status
+            })),
+
+            availableBuyers: availableBuyers.map(buyer => ({
+                name: buyer.name,
+                address: buyer.address,
+                type: buyer.type,
+                status: buyer.status
+            })),
+
+            mapLocations: FISHMARKET_SYSTEM_KNOWLEDGE.mapLocations,
+
+            actualSubmittedReports: actualReports,
+
+            regionalSampleReports: regionalReports,
+
+            actualReportAnalytics: {
+                totalReports: actualReports.length,
+                totalCatchKg,
+                totalSales,
+                averagePricePerKg,
+                uniqueFisherfolkCount: uniqueFisherfolk.length,
+                uniqueFisherfolk,
+                speciesSummary,
+                dateSummaries:
+                    getActualReportDateSummaries(actualReports)
+            }
+        }
+    };
+}
+
+/* =====================================================
+   SEND QUESTION TO BACKEND AI
+===================================================== */
+
+async function sendChatMessage(message) {
+    const userMessage = String(message || "").trim();
+
+    if (!userMessage) return;
+
+    if (!chatMessages || !chatInput || !chatSendButton) {
+        console.error(
+            "Chatbot HTML elements were not found. Check index.html IDs."
+        );
+        return;
+    }
+
+    addChatMessage(userMessage, "user");
+
+    const previousHistory = chatHistory.slice(-10);
+
+    chatHistory.push({
+        role: "user",
+        content: userMessage
+    });
+
+    chatInput.value = "";
+    chatSendButton.disabled = true;
+    chatSendButton.textContent = "Thinking...";
+
+    const loadingMessage = addChatMessage(
+        "Checking the FishMarket Connect system and available records...",
+        "bot"
+    );
+
+    try {
+        const systemContext = getFishMarketContext();
+
+        const response = await fetch(CHATBOT_API_URL, {
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                message: userMessage,
+                history: previousHistory,
+                context: systemContext
+            })
+        });
+
+        let data;
+
+        try {
+            data = await response.json();
+        } catch {
+            throw new Error(
+                `Backend returned an invalid response (HTTP ${response.status}).`
+            );
+        }
+
+        if (!response.ok) {
+            throw new Error(
+                data.error || `AI server error: HTTP ${response.status}`
+            );
+        }
+
+        if (!data.success || !data.reply) {
+            throw new Error(
+                data.error ||
+                "The AI server returned an empty or invalid response."
+            );
+        }
+
+        if (loadingMessage) {
+            loadingMessage.remove();
+        }
+
+        addChatMessage(data.reply, "bot");
+
+        chatHistory.push({
+            role: "assistant",
+            content: data.reply
+        });
+
+        chatHistory = chatHistory.slice(-10);
+
+    } catch (error) {
+        if (loadingMessage) {
+            loadingMessage.remove();
+        }
+
+        console.error("FishMarket AI error:", error);
+
+        addChatMessage(
+            `Hindi ako makakonekta sa AI server. ${
+                error.message || "Check kung tumatakbo ang backend."
+            }`,
+            "bot"
+        );
+
+    } finally {
+        chatSendButton.disabled = false;
+        chatSendButton.textContent = "Send";
+        chatInput.focus();
+    }
+}
+
+/* =====================================================
+   CHAT FORM EVENT
+===================================================== */
+
+if (chatForm && chatInput && chatSendButton) {
+    chatForm.addEventListener("submit", event => {
+        event.preventDefault();
+        sendChatMessage(chatInput.value);
+    });
+} else {
+    console.warn(
+        "Chatbot elements not found. Confirm chatForm, chatInput, chatMessages, and chatSendButton in index.html."
+    );
+}
+
+ 

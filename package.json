@@ -1,0 +1,19 @@
+{
+  "name": "fishmarket-connect",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node script.js/server.js",
+    "dev": "node --watch script.js/server.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "openai": "^7.64.0"
+  }
+}

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FishMarket Connect | Admin</title>
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <section id="loginScreen" class="login-screen">
+    <form id="adminLoginForm" class="login-card">
+      <img src="images/logo.png" alt="FishMarket Connect">
+      <span class="eyebrow">ADMINISTRATION PORTAL</span>
+      <h1>Welcome, Admin</h1>
+      <p>Sign in to manage FishMarket Connect.</p>
+      <label for="adminUsername">Username</label>
+      <input id="adminUsername" autocomplete="username" required placeholder="Enter admin username">
+      <label for="adminPassword">Password</label>
+      <input id="adminPassword" type="password" autocomplete="current-password" required placeholder="Enter admin password">
+      <p id="loginError" class="error"></p>
+      <button class="primary full" type="submit">Sign In</button>
+      <a class="back-link" href="index.html">← Back to User System</a>
+      <small class="demo-note">Demo credentials: admin / Admin@123</small>
+    </form>
+  </section>
+
+  <div id="adminApp" class="app hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="images/logo.png" alt="">
+        <div><strong>FishMarket</strong><small>ADMIN PANEL</small></div>
+      </div>
+      <div class="admin-profile"><div class="avatar">A</div><div><b>Administrator</b><small>System Manager</small></div></div>
+      <nav>
+        <button class="nav-item active" data-page="dashboard">▦ <span>Dashboard</span></button>
+        <button class="nav-item" data-page="reports">▤ <span>Catch Reports</span></button>
+        <button class="nav-item" data-page="prices">₱ <span>Fish Prices</span></button>
+        <button class="nav-item" data-page="buyers">♧ <span>Buyers & Casas</span></button>
+        <button class="nav-item" data-page="users">♙ <span>User Accounts</span></button>
+      </nav>
+      <button id="logoutButton" class="logout">↪ <span>Log Out</span></button>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><span class="eyebrow">FISHMARKET CONNECT</span><h1 id="pageTitle">Admin Dashboard</h1></div>
+        <div class="top-right"><span class="live-dot"></span><span>System Overview</span><span id="todayDate"></span></div>
+      </header>
+
+      <section id="dashboardPage" class="page">
+        <div class="welcome"><div><span class="eyebrow">ADMIN CONTROL CENTER</span><h2>Good day, Administrator!</h2><p>Monitor and manage the data submitted to FishMarket Connect.</p></div><div class="welcome-icon">🐟</div></div>
+        <div class="stats">
+          <article class="stat-card"><span>Total Catch Reports</span><strong id="statReports">0</strong><small>Submitted records</small></article>
+          <article class="stat-card"><span>Total Fish Catch</span><strong id="statCatch">0 kg</strong><small>Combined quantity</small></article>
+          <article class="stat-card"><span>Registered Users</span><strong id="statUsers">0</strong><small>User accounts</small></article>
+          <article class="stat-card"><span>Available Buyers</span><strong id="statBuyers">0</strong><small>Buyer / market status</small></article>
+        </div>
+        <div class="panel">
+          <div class="panel-heading"><div><h3>Recent Catch Reports</h3><p>Latest submissions from the user system</p></div><button class="outline" data-goto="reports">View all reports →</button></div>
+          <div class="table-wrap"><table><thead><tr><th>Fisherfolk</th><th>Fish</th><th>Quantity</th><th>Buyer / Market</th><th>Date</th></tr></thead><tbody id="recentReports"></tbody></table></div>
+        </div>
+        <p class="notice">Data sharing: This admin page reads and updates the same browser localStorage records used by the user system. Open both pages under the same Live Server address and port.</p>
+      </section>
+
+      <section id="reportsPage" class="page hidden">
+        <div class="section-intro"><div><h2>Catch Reports Management</h2><p>Review and remove user-submitted catch reports.</p></div><button class="outline" id="exportReports">↓ Export CSV</button></div>
+        <div class="toolbar"><input id="reportSearch" placeholder="Search fisherfolk, fish, buyer or location..."><select id="reportLocation"><option value="">All locations</option><option>Mamburao</option><option>Sablayan</option><option>San Jose</option><option>Batangas</option></select></div>
+        <div class="panel"><div class="table-wrap"><table><thead><tr><th>Fisherfolk</th><th>Fish</th><th>Quantity</th><th>Price/kg</th><th>Buyer / Market</th><th>Catch Date</th><th>Action</th></tr></thead><tbody id="reportsTable"></tbody></table></div></div>
+      </section>
+
+      <section id="pricesPage" class="page hidden">
+        <div class="section-intro"><div><h2>Fish Price Management</h2><p>Update the price per kilogram shown in the user system.</p></div><span class="tag">Shared with User System</span></div>
+        <div class="toolbar"><input id="priceSearch" placeholder="Search fish or market..."><select id="priceMarket"><option value="">All markets</option><option>Mamburao</option><option>Sablayan</option><option>San Jose</option><option>Batangas</option></select></div>
+        <div class="panel"><div class="table-wrap"><table><thead><tr><th>Fish Species</th><th>Market</th><th>Current Price (₱/kg)</th><th>New Price (₱/kg)</th><th>Price Label</th><th>Action</th></tr></thead><tbody id="pricesTable"></tbody></table></div></div>
+        <p class="notice">Price edits are stored in this browser and automatically override the matching default price in the user system. Use the same browser and Live Server origin.</p>
+      </section>
+
+      <section id="buyersPage" class="page hidden">
+        <div class="section-intro"><div><h2>Buyers & Casas</h2><p>Manage buyer availability displayed to users.</p></div></div>
+        <div id="buyersGrid" class="buyers-grid"></div>
+      </section>
+
+      <section id="usersPage" class="page hidden">
+        <div class="section-intro"><div><h2>Registered User Accounts</h2><p>View accounts registered through the user system.</p></div></div>
+        <div class="panel"><div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Account ID</th></tr></thead><tbody id="usersTable"></tbody></table></div></div>
+        <p class="notice">For privacy, passwords and password hashes are never displayed in this admin panel.</p>
+      </section>
+    </main>
+  </div>
+  <script src="admin.js"></script>
+</body>
+</html>
