@@ -1,12 +1,19 @@
-  import { supabase } from "./supabase.js";
-  import express from "express";
+
+import express from "express";
 import cors from "cors";
-import dotenv from "dotenv";
+import { supabase } from "./supabase.js"; // also loads .env
+import {
+    hashPassword,
+    verifyPassword,
+    createToken,
+    publicUser,
+    requireAuth
+} from "./auth.js";
 import OpenAI from "openai";
+import crypto from "crypto";
 import path from "path";
 import { fileURLToPath } from "url";
 
-dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -32,27 +39,54 @@ const allowedOrigins = new Set([
         .filter(Boolean)
 ]);
 
-app.use(cors({
-    origin(origin, callback) {
-        if (
-            !origin ||
-            allowedOrigins.has(origin) ||
-            /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin)
-        ) {
-            return callback(null, true);
-        }
+// Which websites may call this backend:
+// - the same address that serves the app (computer, phone on Wi-Fi, or online host)
+// - Live Server on this computer or on the same Wi-Fi (ports 5500-5502)
+// - anything listed in FRONTEND_ORIGIN in .env
+const privateNetworkOrigin =
+    /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
 
-        return callback(new Error("Origin not allowed by CORS"));
+app.use(cors((req, callback) => {
+    const origin = req.header("Origin");
+    const host = req.header("X-Forwarded-Host") || req.header("Host");
+    let sameSite = false;
+    try {
+        sameSite = Boolean(origin && host && new URL(origin).host === host);
+    } catch {
+        sameSite = false; // e.g. Origin "null" from a file opened directly
     }
+
+    const allowed =
+        !origin ||
+        sameSite ||
+        allowedOrigins.has(origin) ||
+        privateNetworkOrigin.test(origin);
+
+    callback(null, { origin: allowed });
 }));
 
-app.use(express.json({ limit: "5mb" }));
+app.use(express.json({ limit: "8mb" })); // room for one catch photo
 
 // ============================================
 // FRONTEND STATIC FILES
 // ============================================
 
-app.use(express.static(frontendPath));
+// Never show backend files, packages or setup files to the browser
+app.use((req, res, next) => {
+    const blocked =
+        /(^|\/)node_modules(\/|$)/i.test(req.path) ||
+        /^\/script\.js\/(server|auth|supabase)\.js$/i.test(req.path) ||
+        /package(-lock)?\.json$/i.test(req.path) ||
+        /\.(sql|md|txt|env|ya?ml)$/i.test(req.path) ||
+        /^\/(\.vscode|capacitor\.config\.json)(\/|$)/i.test(req.path) ||
+        /^\/(android|www|\.git)(\/|$)/i.test(req.path) ||
+        /dockerfile/i.test(req.path);
+
+    if (blocked) return res.status(404).send("Not found");
+    next();
+});
+
+app.use(express.static(frontendPath, { dotfiles: "ignore" }));
 
 app.get("/", (_req, res) => {
     res.sendFile(path.join(frontendPath, "index.html"));
@@ -103,6 +137,440 @@ app.get("/api/supabase-test", async (_req, res) => {
         });
     }
 });
+
+// ============================================
+// ACCOUNTS: BUYERS, SELLERS AND ADMIN
+// ============================================
+
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "admin";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "Admin@123";
+
+const cleanText = (value, max = 120) =>
+    String(value ?? "").trim().replace(/\s+/g, " ").slice(0, max);
+
+const normalizePhone = value => String(value || "").replace(/[\s-]/g, "");
+
+async function findUserBy(column, value) {
+    const { data, error } = await supabase
+        .from("app_users")
+        .select("*")
+        .eq(column, value)
+        .maybeSingle();
+
+    if (error) throw error;
+    return data;
+}
+
+// Create a buyer or seller account
+app.post("/api/auth/register", async (req, res) => {
+    try {
+        const body = req.body || {};
+        const role = body.role === "seller" ? "seller" : body.role === "buyer" ? "buyer" : "";
+
+        const account = {
+            role,
+            username: cleanText(body.username, 30).toLowerCase(),
+            email: cleanText(body.email, 120).toLowerCase(),
+            full_name: cleanText(body.fullName, 100),
+            phone: normalizePhone(body.phone),
+            municipality: cleanText(body.municipality, 60),
+            barangay: cleanText(body.barangay, 80) || null,
+            business_name: role === "buyer" ? cleanText(body.businessName, 100) || null : null,
+            fishr_number: role === "seller" ? cleanText(body.fishrNumber, 40) : null,
+            boat_name: role === "seller" ? cleanText(body.boatName, 60) || null : null,
+            association: role === "seller" ? cleanText(body.association, 100) || null : null,
+            // Buyers can start right away; sellers wait for the admin
+            status: role === "buyer" ? "approved" : "pending"
+        };
+
+        const password = String(body.password || "");
+
+        let problem = "";
+        if (!role) problem = "Please choose Buyer or Seller.";
+        else if (!/^[a-z0-9_]{3,30}$/.test(account.username)) problem = "Username must be 3–30 letters, numbers or underscores.";
+        else if (!/^[^\s@,()]+@[^\s@,()]+\.[^\s@,()]+$/.test(account.email)) problem = "Enter a valid email address.";
+        else if (password.length < 6) problem = "Password must be at least 6 characters.";
+        else if (account.full_name.length < 3) problem = "Enter your full name.";
+        else if (!/^(09|\+639)\d{9}$/.test(account.phone)) problem = "Enter a valid mobile number (e.g. 09171234567).";
+        else if (!account.municipality) problem = "Choose your municipality.";
+        else if (role === "seller" && !account.barangay) problem = "Enter your barangay.";
+        else if (role === "seller" && account.fishr_number.length < 5) problem = "Enter your FishR registration number.";
+        else if (role === "seller" && body.certify !== true) problem = "Please confirm that your details are true.";
+
+        if (problem) return res.status(400).json({ error: problem });
+
+        if (await findUserBy("username", account.username)) {
+            return res.status(409).json({ error: "Username already exists." });
+        }
+        if (await findUserBy("email", account.email)) {
+            return res.status(409).json({ error: "Email already registered." });
+        }
+
+        const { data, error } = await supabase
+            .from("app_users")
+            .insert({ ...account, password_hash: hashPassword(password) })
+            .select()
+            .single();
+
+        if (error) throw error;
+
+        res.status(201).json({
+            token: createToken({ uid: data.id, role: data.role }),
+            user: publicUser(data)
+        });
+    } catch (error) {
+        console.error("Register error:", error.message);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Log in with username or email
+app.post("/api/auth/login", async (req, res) => {
+    try {
+        const login = cleanText(req.body?.username, 120).toLowerCase();
+        const password = String(req.body?.password || "");
+
+        if (!login || !password) {
+            return res.status(400).json({ error: "Please enter your username/email and password." });
+        }
+
+        const user =
+            (await findUserBy("username", login)) ||
+            (await findUserBy("email", login));
+
+        if (!user || !verifyPassword(password, user.password_hash)) {
+            return res.status(401).json({ error: "Incorrect username or password." });
+        }
+
+        res.json({
+            token: createToken({ uid: user.id, role: user.role }),
+            user: publicUser(user)
+        });
+    } catch (error) {
+        console.error("Login error:", error.message);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Who am I? (also used to check if a seller has been approved)
+app.get("/api/auth/me", requireAuth(["buyer", "seller"]), (req, res) => {
+    res.json({ user: publicUser(req.auth.user) });
+});
+
+// Admin login (credentials come from .env, or the demo defaults)
+app.post("/api/admin/login", (req, res) => {
+    const username = String(req.body?.username || "");
+    const password = String(req.body?.password || "");
+
+    if (username !== ADMIN_USERNAME || password !== ADMIN_PASSWORD) {
+        return res.status(401).json({ error: "Invalid administrator username or password." });
+    }
+
+    res.json({ token: createToken({ role: "admin" }) });
+});
+
+// Admin: list all buyer and seller accounts (no passwords)
+app.get("/api/admin/users", requireAuth(["admin"]), async (_req, res) => {
+    const { data, error } = await supabase
+        .from("app_users")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+    if (error) return res.status(500).json({ error: error.message });
+
+    res.json(data.map(publicUser));
+});
+
+// Admin: approve or reject a seller
+app.patch("/api/admin/users/:id", requireAuth(["admin"]), async (req, res) => {
+    const status = req.body?.status;
+
+    if (!["approved", "rejected", "pending"].includes(status)) {
+        return res.status(400).json({ error: "Invalid status." });
+    }
+
+    const { data, error } = await supabase
+        .from("app_users")
+        .update({
+            status,
+            admin_note: status === "rejected" ? cleanText(req.body?.note, 300) || null : null,
+            verified_at: status === "approved" ? new Date().toISOString() : null
+        })
+        .eq("id", req.params.id)
+        .select()
+        .maybeSingle();
+
+    if (error) return res.status(500).json({ error: error.message });
+    if (!data) return res.status(404).json({ error: "Account not found." });
+
+    res.json(publicUser(data));
+});
+
+// ============================================
+// CATCH REPORTS AND FISH LISTINGS (SUPABASE)
+// ============================================
+
+const REPORT_WITH_SELLER =
+    "*, seller:app_users(full_name, municipality, barangay, boat_name, association, status)";
+
+// Supabase uses snake_case names; the app uses the names below
+function toAppReport(row) {
+    const seller = row.seller || null;
+
+    return {
+        id: row.id,
+        name: row.name,
+        species: row.species,
+        quantity: Number(row.quantity),
+        price: Number(row.price),
+        location: row.location,
+        address: row.address,
+        date: row.catch_date,
+        notes: row.notes,
+        createdAt: row.created_at,
+        photoUrl: row.photo_url || null,
+        sellerId: row.seller_id,
+        isAvailable: row.is_available !== false,
+        seller: seller && {
+            fullName: seller.full_name,
+            municipality: seller.municipality,
+            barangay: seller.barangay,
+            boatName: seller.boat_name,
+            association: seller.association,
+            verified: seller.status === "approved"
+        }
+    };
+}
+
+async function getReportById(id) {
+    const { data, error } = await supabase
+        .from("reports")
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+
+    if (error) throw error;
+    return data;
+}
+
+// Seller: own reports. Admin: all reports.
+app.get("/api/reports", requireAuth(["seller", "admin"]), async (req, res) => {
+    let query = supabase
+        .from("reports")
+        .select(REPORT_WITH_SELLER)
+        .order("created_at", { ascending: false });
+
+    if (req.auth.role === "seller") {
+        query = query.eq("seller_id", req.auth.user.id);
+    }
+
+    const { data, error } = await query;
+
+    if (error) {
+        console.error("Load reports error:", error.message);
+        return res.status(500).json({ error: error.message });
+    }
+
+    res.json(data.map(toAppReport));
+});
+
+// Buyers (and everyone logged in): fish still available from VERIFIED sellers only
+app.get("/api/listings", requireAuth(), async (_req, res) => {
+    const { data, error } = await supabase
+        .from("reports")
+        .select(REPORT_WITH_SELLER)
+        .eq("is_available", true)
+        .not("seller_id", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(200);
+
+    if (error) {
+        console.error("Load listings error:", error.message);
+        return res.status(500).json({ error: error.message });
+    }
+
+    res.json(
+        data
+            .filter(row => row.seller?.status === "approved")
+            .map(toAppReport)
+    );
+});
+
+// ---------- Catch photos (Supabase Storage bucket "catch-photos") ----------
+
+const PHOTO_BUCKET = "catch-photos";
+const MAX_PHOTO_BYTES = 4 * 1024 * 1024; // 4 MB
+
+// Check the real file type from its first bytes (not just the name)
+function detectImageType(buffer) {
+    if (buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+        return { ext: "jpg", type: "image/jpeg" };
+    }
+    if (buffer.length > 8 && buffer.toString("hex", 0, 8) === "89504e470d0a1a0a") {
+        return { ext: "png", type: "image/png" };
+    }
+    if (buffer.length > 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") {
+        return { ext: "webp", type: "image/webp" };
+    }
+    return null;
+}
+
+// photo = "data:image/jpeg;base64,...." sent by the browser
+async function uploadCatchPhoto(photo, sellerId) {
+    const match = /^data:image\/[a-z+]+;base64,([A-Za-z0-9+/=]+)$/.exec(String(photo || ""));
+    if (!match) throw Object.assign(new Error("The photo could not be read. Please choose another picture."), { status: 400 });
+
+    const buffer = Buffer.from(match[1], "base64");
+    if (buffer.length > MAX_PHOTO_BYTES) {
+        throw Object.assign(new Error("The photo is too large (max 4 MB)."), { status: 400 });
+    }
+
+    const image = detectImageType(buffer);
+    if (!image) {
+        throw Object.assign(new Error("Only JPG, PNG or WEBP photos are allowed."), { status: 400 });
+    }
+
+    const path = `seller-${sellerId}/${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${image.ext}`;
+
+    const { error } = await supabase.storage
+        .from(PHOTO_BUCKET)
+        .upload(path, buffer, { contentType: image.type, upsert: false });
+
+    if (error) {
+        throw new Error(
+            "Photo upload failed: " + error.message +
+            " (Did you run supabase-photos.sql in Supabase?)"
+        );
+    }
+
+    return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+// Best effort: remove a photo file when its report is deleted
+async function removeCatchPhoto(photoUrl) {
+    const marker = `/${PHOTO_BUCKET}/`;
+    const index = String(photoUrl || "").indexOf(marker);
+    if (index === -1) return;
+
+    const path = decodeURIComponent(photoUrl.slice(index + marker.length));
+    const { error } = await supabase.storage.from(PHOTO_BUCKET).remove([path]);
+    if (error) console.warn("Could not delete photo:", error.message);
+}
+
+// Seller: post a new catch (only approved sellers)
+app.post("/api/reports", requireAuth(["seller"]), async (req, res) => {
+    const seller = req.auth.user;
+
+    if (seller.status !== "approved") {
+        return res.status(403).json({
+            error: "Your seller account is still waiting for admin verification."
+        });
+    }
+
+    const body = req.body || {};
+
+    const newReport = {
+        seller_id: seller.id,
+        name: seller.full_name,
+        species: cleanText(body.species, 60),
+        quantity: Number(body.quantity),
+        price: Number(body.price),
+        location: cleanText(body.location, 120),
+        address: cleanText(body.address, 200) || null,
+        catch_date: body.date,
+        notes: cleanText(body.notes, 500) || null,
+        is_available: true
+    };
+
+    if (
+        !newReport.species ||
+        !newReport.location ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(String(newReport.catch_date || "")) ||
+        !(newReport.quantity > 0) ||
+        !(newReport.price > 0)
+    ) {
+        return res.status(400).json({ error: "Please complete all fields correctly." });
+    }
+
+    // Optional photo of the catch
+    if (body.photo) {
+        try {
+            newReport.photo_url = await uploadCatchPhoto(body.photo, seller.id);
+        } catch (error) {
+            console.error("Photo error:", error.message);
+            return res.status(error.status || 500).json({ error: error.message });
+        }
+    }
+
+    const { data, error } = await supabase
+        .from("reports")
+        .insert(newReport)
+        .select(REPORT_WITH_SELLER)
+        .single();
+
+    if (error) {
+        console.error("Save report error:", error.message);
+        if (newReport.photo_url) removeCatchPhoto(newReport.photo_url);
+        return res.status(500).json({ error: error.message });
+    }
+
+    res.status(201).json(toAppReport(data));
+});
+
+// Seller (own) or admin: mark a catch as sold / available again
+app.patch("/api/reports/:id", requireAuth(["seller", "admin"]), async (req, res) => {
+    try {
+        const report = await getReportById(req.params.id);
+
+        if (!report) return res.status(404).json({ error: "Report not found." });
+
+        if (req.auth.role === "seller" && report.seller_id !== req.auth.user.id) {
+            return res.status(403).json({ error: "You can only change your own reports." });
+        }
+
+        const { data, error } = await supabase
+            .from("reports")
+            .update({ is_available: Boolean(req.body?.isAvailable) })
+            .eq("id", report.id)
+            .select(REPORT_WITH_SELLER)
+            .single();
+
+        if (error) throw error;
+
+        res.json(toAppReport(data));
+    } catch (error) {
+        console.error("Update report error:", error.message);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Seller (own) or admin: delete a report
+app.delete("/api/reports/:id", requireAuth(["seller", "admin"]), async (req, res) => {
+    try {
+        const report = await getReportById(req.params.id);
+
+        if (!report) return res.status(404).json({ error: "Report not found." });
+
+        if (req.auth.role === "seller" && report.seller_id !== req.auth.user.id) {
+            return res.status(403).json({ error: "You can only delete your own reports." });
+        }
+
+        const { error } = await supabase
+            .from("reports")
+            .delete()
+            .eq("id", report.id);
+
+        if (error) throw error;
+
+        if (report.photo_url) await removeCatchPhoto(report.photo_url);
+
+        res.json({ deleted: true });
+    } catch (error) {
+        console.error("Delete report error:", error.message);
+        res.status(500).json({ error: error.message });
+    }
+});
+
 // ============================================
 // REPORT DATA HELPERS
 // ============================================
@@ -1170,13 +1638,3 @@ app.listen(PORT, "0.0.0.0", () => {
         console.log("OpenAI chatbot is configured.");
     }
 });
-
-import { createClient } from "@supabase/supabase-js";
-
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY;
-
-if (!supabaseUrl || !supabaseKey) {
-    throw new Error("Supabase credentials are missing in .env");
-}
-

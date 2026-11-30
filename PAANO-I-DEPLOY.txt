@@ -1,0 +1,120 @@
+=====================================================
+ PAANO GAWING APP ANG FISHMARKET CONNECT
+ (gagana sa cellphone at computer)
+=====================================================
+
+Ang plano:
+  1. I-test muna sa computer mo
+  2. I-upload ang project sa GitHub
+  3. I-host online sa Render.com (libre)
+  4. I-install ang app sa cellphone / computer
+
+
+-----------------------------------------------------
+STEP 1: I-TEST SA COMPUTER MO
+-----------------------------------------------------
+1. Sa VS Code terminal, nasa project folder:
+       cd script.js
+       npm run dev
+2. Sa browser, buksan ang:  http://localhost:3000
+   (Hindi na kailangan ang Live Server. Ang Node server na
+   mismo ang nagbubukas ng app.)
+3. Sa Chrome/Edge, may lalabas na "Install" icon sa address bar
+   o "Install FishMarket Connect app" button sa login. Ibig
+   sabihin, gumagana ang app version.
+
+
+-----------------------------------------------------
+STEP 2: I-UPLOAD SA GITHUB
+-----------------------------------------------------
+Naka-connect na ang project mo sa GitHub repo:
+  github.com/piaallisa-dot/FishMarket_Connect_Admin_System
+
+1. Pindutin ang Ctrl + C para i-stop ang server.
+2. Bumalik sa main project folder:
+       cd ..
+3. I-run isa-isa:
+       git add .
+       git commit -m "Buyer/Seller accounts, photos at installable app"
+       git push
+   (Kung hihingi ng GitHub login, mag-sign in ka.)
+4. IMPORTANTE: Buksan ang repo mo sa github.com at tingnan ang
+   script.js folder. HINDI dapat makita doon ang ".env".
+   (Naka-block ito sa .gitignore, pero siguraduhin pa rin.)
+   Ang ".env.example" ay okay lang. Walang totoong keys doon.
+
+
+-----------------------------------------------------
+STEP 3: I-HOST SA RENDER.COM (LIBRE)
+-----------------------------------------------------
+1. Pumunta sa https://render.com at i-click ang "Get Started".
+   Mag-sign up gamit ang GitHub account mo.
+2. I-click ang  "New +"  ->  "Blueprint".
+3. Piliin ang repo na  FishMarket_Connect_Admin_System.
+   (Babasahin ng Render ang render.yaml file na ginawa ko.)
+4. Hihingin ng Render ang mga value na ito. Kopyahin mula sa
+   script.js/.env mo:
+       SUPABASE_URL       = (yung https://....supabase.co mo)
+       SUPABASE_ANON_KEY  = (yung sb_publishable_... mo)
+       ADMIN_PASSWORD     = (gumawa ng BAGONG password para sa admin,
+                            HUWAG na Admin@123)
+   Ang SESSION_SECRET ay kusang gagawin ng Render.
+5. I-click ang "Apply". Maghintay ng 2-5 minuto hanggang
+   "Live" na ang status.
+6. Makikita mo ang link mo, halimbawa:
+       https://fishmarket-connect.onrender.com
+   Buksan ito at i-test ang login/register.
+   Admin page:  https://fishmarket-connect.onrender.com/admin.html
+
+Kung ayaw gumana ng Blueprint, gawin ito nang mano-mano:
+  "New +" -> "Web Service" -> piliin ang repo, tapos:
+       Root Directory:  script.js
+       Build Command:   npm install
+       Start Command:   npm start
+       Instance Type:   Free
+  Sa "Environment", idagdag ang SUPABASE_URL, SUPABASE_ANON_KEY,
+  SESSION_SECRET (kahit anong mahabang text), ADMIN_USERNAME,
+  at ADMIN_PASSWORD.
+
+Para sa AI Chatbot (optional): sa Render > Environment,
+idagdag ang OPENAI_API_KEY.
+
+TANDAAN (libreng plan): Natutulog ang server kapag walang
+gumamit nang mga 15 minuto. Mga 1 minuto ang unang bukas
+pagkatapos noon. Normal lang iyon.
+
+
+-----------------------------------------------------
+STEP 4: I-INSTALL ANG APP
+-----------------------------------------------------
+ANDROID (Chrome):
+  Buksan ang link mo -> i-tap ang "Install FishMarket Connect app"
+  sa login page, o Menu (3 dots) -> "Install app" /
+  "Add to Home screen".
+
+IPHONE / IPAD (Safari):
+  Buksan ang link sa SAFARI -> i-tap ang Share button
+  (square na may arrow) -> "Add to Home Screen".
+
+COMPUTER (Chrome o Edge):
+  Buksan ang link -> i-click ang install icon sa kanan ng
+  address bar, o ang "Install" button sa login page.
+
+ADMIN APP:
+  Buksan ang .../admin.html at i-install din. Hiwalay na
+  "FM Admin" icon ang lalabas.
+
+Pagkatapos ma-install, may sariling icon na ito sa home screen
+o desktop, at bubukas nang full screen na parang totoong app.
+
+
+-----------------------------------------------------
+KAPAG MAY BINAGO KA SA CODE
+-----------------------------------------------------
+I-run lang ulit:
+    git add .
+    git commit -m "update"
+    git push
+Kusang mag-a-update ang Render sa loob ng ilang minuto, at
+makukuha ng mga naka-install na app ang bagong version sa
+susunod nilang pagbukas.

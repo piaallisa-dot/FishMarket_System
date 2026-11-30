@@ -1,8 +1,4 @@
-const ADMIN_USERNAME = "admin";
-const ADMIN_PASSWORD = "Admin@123";
-const ADMIN_SESSION_KEY = "fishMarketAdminSession";
-const REPORTS_KEY = "fishReports";
-const USERS_KEY = "fishMarketAccounts";
+const ADMIN_TOKEN_KEY = "fishMarketAdminToken";
 const BUYER_STATUS_KEY = "buyerStatuses";
 const PRICE_OVERRIDE_KEY = "fishMarketPriceOverrides";
 
@@ -78,21 +74,78 @@ const defaultBuyers = [
 ];
 
 const $ = id => document.getElementById(id);
-const readArray = key => {
-  try { const value = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(value) ? value : []; }
-  catch { return []; }
-};
 const readObject = key => {
   try { const value = JSON.parse(localStorage.getItem(key) || "{}"); return value && typeof value === "object" ? value : {}; }
   catch { return {}; }
 };
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 const money = value => "₱" + Number(value || 0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
-const getReports = () => readArray(REPORTS_KEY);
-const getUsers = () => readArray(USERS_KEY);
+const shortDate = value => value ? new Date(value).toLocaleDateString("en-PH",{month:"short",day:"numeric",year:"numeric"}) : "—";
 
-let activePage = "dashboard";
-let prices = defaultFishPrices.map(item => ({...item}));
+/* =====================================================
+   BACKEND CONNECTION (npm run dev)
+===================================================== */
+
+const API_BASE_URL = (() => {
+  const host = window.location.hostname, port = window.location.port;
+  if (host === "localhost" || host === "127.0.0.1") return port === "3000" ? "" : "http://localhost:3000";
+  if (["5500","5501","5502"].includes(port)) return `http://${host}:3000`;
+  return window.location.origin;
+})();
+
+async function api(path, options = {}) {
+  const headers = {...(options.headers || {})};
+  const token = sessionStorage.getItem(ADMIN_TOKEN_KEY);
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options, headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined
+    });
+  } catch {
+    throw new Error("Cannot reach the server. Make sure the backend is running (npm run dev).");
+  }
+
+  const data = await response.json().catch(() => ({}));
+
+  if (response.status === 401 && path !== "/api/admin/login") {
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    showLogin();
+    throw new Error("Your admin session expired. Please sign in again.");
+  }
+
+  if (!response.ok) throw new Error(data.error || `Server error (${response.status})`);
+  return data;
+}
+
+/* =====================================================
+   DATA FROM SUPABASE: REPORTS AND ACCOUNTS
+===================================================== */
+
+let reportsCache = [];   // oldest first (pages reverse it to show newest on top)
+let usersCache = [];
+let loadError = "";
+let verifyFilter = "pending";
+
+const getReports = () => reportsCache;
+const getUsers = () => usersCache;
+const getSellers = () => usersCache.filter(user => user.role === "seller");
+
+async function loadData() {
+  try {
+    const [reports, users] = await Promise.all([api("/api/reports"), api("/api/admin/users")]);
+    reportsCache = Array.isArray(reports) ? reports.slice().reverse() : [];
+    usersCache = Array.isArray(users) ? users : [];
+    loadError = "";
+  } catch (error) {
+    console.error("Could not load admin data:", error);
+    loadError = error.message;
+  }
+  refreshAll();
+}
 
 function getBuyers() {
   const statuses = readObject(BUYER_STATUS_KEY);
@@ -109,11 +162,19 @@ function saveBuyerStatus(name,status) {
 }
 function getOverrides(){ return readObject(PRICE_OVERRIDE_KEY); }
 
+/* =====================================================
+   LOGIN AND NAVIGATION
+===================================================== */
+
+let activePage = "dashboard";
+let prices = defaultFishPrices.map(item => ({...item}));
+
 function showAdmin() {
   $("loginScreen").classList.add("hidden");
   $("adminApp").classList.remove("hidden");
   $("todayDate").textContent = new Date().toLocaleDateString("en-PH",{month:"short",day:"numeric",year:"numeric"});
   refreshAll();
+  loadData();
 }
 function showLogin() {
   $("loginScreen").classList.remove("hidden");
@@ -124,45 +185,72 @@ function goToPage(page) {
   document.querySelectorAll(".page").forEach(section => section.classList.add("hidden"));
   $(page+"Page").classList.remove("hidden");
   document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("active",button.dataset.page===page));
-  const titles = {dashboard:"Admin Dashboard",reports:"Catch Reports",prices:"Fish Price Management",buyers:"Buyers & Casas",users:"User Accounts"};
+  const titles = {dashboard:"Admin Dashboard",verify:"Seller Verification",reports:"Catch Reports",prices:"Fish Price Management",buyers:"Buyers & Casas",users:"User Accounts"};
   $("pageTitle").textContent = titles[page] || "Admin Dashboard";
   renderCurrentPage();
+  if (["dashboard","verify","reports","users"].includes(page)) loadData();
 }
 function refreshAll() {
   updateStats();
   renderRecentReports();
   renderReports();
+  renderVerification();
   renderPrices();
   renderBuyers();
   renderUsers();
-  renderCurrentPage();
 }
 function renderCurrentPage() {
   if(activePage==="dashboard"){updateStats();renderRecentReports();}
+  if(activePage==="verify")renderVerification();
   if(activePage==="reports")renderReports();
   if(activePage==="prices")renderPrices();
   if(activePage==="buyers")renderBuyers();
   if(activePage==="users")renderUsers();
 }
+
+/* =====================================================
+   DASHBOARD
+===================================================== */
+
 function updateStats() {
-  const reports=getReports(), users=getUsers(), buyers=getBuyers();
+  const reports=getReports(), users=getUsers();
+  const sellers=users.filter(u=>u.role==="seller"), buyers=users.filter(u=>u.role==="buyer");
+  const pending=sellers.filter(u=>u.status==="pending").length;
+
   $("statReports").textContent=reports.length;
   $("statCatch").textContent=reports.reduce((sum,r)=>sum+Number(r.quantity||0),0).toLocaleString("en-PH")+" kg";
   $("statUsers").textContent=users.length;
-  $("statBuyers").textContent=buyers.filter(b=>b.status==="Available").length;
+  $("statUsersDetail").textContent=`${buyers.length} buyers · ${sellers.length} sellers`;
+  $("statPending").textContent=pending;
+  $("statVerified").textContent=`${sellers.filter(u=>u.status==="approved").length} verified sellers`;
+
+  $("verifyCount").textContent = pending ? pending : "";
+  $("pendingAlert").classList.toggle("hidden", !pending);
+  $("pendingAlertText").textContent = `${pending} seller${pending===1?" is":"s are"} waiting for verification.`;
+  $("loadErrorBox").classList.toggle("hidden", !loadError);
+  $("loadErrorBox").textContent = loadError;
 }
+
+/* =====================================================
+   CATCH REPORTS
+===================================================== */
+
 function reportRows(reports, includeActions=false) {
-  if(!reports.length)return `<tr><td colspan="${includeActions?7:5}" class="empty">No catch reports found.</td></tr>`;
+  const cols = includeActions ? 8 : 5;
+  if(!reports.length)return `<tr><td colspan="${cols}" class="empty">${esc(loadError||"No catch reports found.")}</td></tr>`;
   return reports.map(report=>{
     const qty=Number(report.quantity||0), price=Number(report.price||0);
     const date=report.date||report.catchDate||"Not recorded";
+    const available=report.isAvailable!==false;
+    const verified=report.seller?.verified;
     return `<tr>
-      <td><strong>${esc(report.name||report.fisherfolk||"Not recorded")}</strong></td>
-      <td>${esc(report.species||report.fish||"Not recorded")}</td>
+      <td><strong>${esc(report.name||report.fisherfolk||"Not recorded")}</strong>${verified?` <span class="status-pill approved">✔</span>`:""}</td>
+      <td>${includeActions?`<span class="fish-cell">${report.photoUrl?`<a href="${esc(report.photoUrl)}" target="_blank" rel="noopener"><img class="fish-thumb" src="${esc(report.photoUrl)}" alt="Photo" loading="lazy"></a>`:`<span class="fish-thumb empty-thumb">🐟</span>`}${esc(report.species||report.fish||"Not recorded")}</span>`:esc(report.species||report.fish||"Not recorded")}</td>
       <td>${qty.toLocaleString("en-PH")} kg</td>
       ${includeActions?`<td>${money(price)}</td>`:""}
       <td>${esc(report.location||report.buyer||"Not recorded")}</td>
       <td>${esc(date)}</td>
+      ${includeActions?`<td><span class="status-pill ${available?"available":"sold"}">${available?"Available":"Sold"}</span></td>`:""}
       ${includeActions?`<td><button class="action danger" data-delete-report="${esc(report.id)}">Delete</button></td>`:""}
     </tr>`;
   }).join("");
@@ -175,18 +263,108 @@ function renderReports(){
   const search=($("reportSearch").value||"").toLowerCase();
   const location=($("reportLocation").value||"").toLowerCase();
   const filtered=getReports().filter(r=>{
-    const haystack=[r.name,r.species,r.location,r.address,r.notes].join(" ").toLowerCase();
-    const matchesLocation=!location || [r.location,r.address].join(" ").toLowerCase().includes(location);
+    const haystack=[r.name,r.species,r.location,r.address,r.notes,r.seller?.municipality].join(" ").toLowerCase();
+    const matchesLocation=!location || [r.location,r.address,r.seller?.municipality].join(" ").toLowerCase().includes(location);
     return haystack.includes(search)&&matchesLocation;
   }).slice().reverse();
   $("reportsTable").innerHTML=reportRows(filtered,true);
 }
-function deleteReport(id){
-  if(!confirm("Delete this catch report permanently from this browser?"))return;
-  const updated=getReports().filter(r=>String(r.id)!==String(id));
-  localStorage.setItem(REPORTS_KEY,JSON.stringify(updated));
-  refreshAll();
+async function deleteReport(id){
+  if(!confirm("Delete this catch report permanently from the database?"))return;
+  try {
+    await api(`/api/reports/${encodeURIComponent(id)}`, {method:"DELETE"});
+  } catch (error) {
+    alert("Could not delete the report.\n\n" + error.message);
+    return;
+  }
+  await loadData();
 }
+
+/* =====================================================
+   SELLER VERIFICATION
+===================================================== */
+
+function renderVerification(){
+  const sellers=getSellers();
+  const counts={pending:0,approved:0,rejected:0};
+  sellers.forEach(s=>counts[s.status]=(counts[s.status]||0)+1);
+  document.querySelectorAll(".verify-tab").forEach(tab=>{
+    tab.classList.toggle("active",tab.dataset.filter===verifyFilter);
+    const label={pending:"Waiting",approved:"Verified",rejected:"Not approved"}[tab.dataset.filter];
+    tab.textContent=`${label} (${counts[tab.dataset.filter]||0})`;
+  });
+
+  const list=sellers.filter(s=>s.status===verifyFilter);
+  if(!list.length){
+    $("verifyGrid").innerHTML=`<div class="verify-empty">${esc(loadError || {
+      pending:"🎉 No sellers waiting for verification.",
+      approved:"No verified sellers yet.",
+      rejected:"No rejected sellers."
+    }[verifyFilter])}</div>`;
+    return;
+  }
+
+  $("verifyGrid").innerHTML=list.map(s=>{
+    const statusLabel={pending:"Waiting",approved:"Verified",rejected:"Not approved"}[s.status];
+    const details=[
+      ["Username","@"+s.username],
+      ["Mobile",s.phone],
+      ["Email",s.email],
+      ["Location",[s.barangay,s.municipality].filter(Boolean).join(", ")],
+      ["FishR No.",s.fishr_number],
+      ["Boat",s.boat_name],
+      ["Association",s.association],
+      ["Registered",shortDate(s.created_at)],
+      ...(s.verified_at?[["Verified",shortDate(s.verified_at)]]:[])
+    ];
+    return `<article class="verify-card">
+      <div class="verify-card-head">
+        <div class="avatar">${esc((s.full_name||"?").charAt(0))}</div>
+        <div><h3>${esc(s.full_name)}</h3><small>Seller / Fisherfolk</small></div>
+        <span class="status-pill ${esc(s.status)}">${statusLabel}</span>
+      </div>
+      <dl class="verify-details">${details.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v||"—")}</dd>`).join("")}</dl>
+      ${s.status==="pending"?`<div class="verify-checklist">
+        <b>Before approving, check:</b><br>
+        ☐ FishR number matches BFAR / Municipal Agriculture Office records<br>
+        ☐ Call or text the mobile number to confirm the person<br>
+        ☐ Barangay and municipality are correct
+      </div>`:""}
+      ${s.status==="rejected"&&s.admin_note?`<div class="verify-reason"><b>Reason:</b> ${esc(s.admin_note)}</div>`:""}
+      <div class="verify-actions">
+        ${s.status!=="approved"?`<button class="btn-success" data-verify="${esc(s.id)}" data-status="approved">✔ Approve</button>`:""}
+        ${s.status!=="rejected"?`<button class="btn-danger" data-verify="${esc(s.id)}" data-status="rejected">✕ ${s.status==="approved"?"Remove verification":"Reject"}</button>`:""}
+        ${s.phone?`<a class="btn-outline" href="tel:${esc(s.phone)}">📞 Call</a>`:""}
+      </div>
+    </article>`;
+  }).join("");
+}
+
+async function setSellerStatus(id, status){
+  const seller=usersCache.find(u=>String(u.id)===String(id));
+  const name=seller?.full_name||"this seller";
+  let note="";
+
+  if(status==="approved"){
+    if(!confirm(`Approve ${name} as a verified seller?\nTheir fish will be shown to buyers.`))return;
+  } else {
+    note=prompt(`Why is ${name} not approved? (This will be shown to the seller)`, "FishR number could not be confirmed.");
+    if(note===null)return;
+  }
+
+  try {
+    await api(`/api/admin/users/${encodeURIComponent(id)}`,{method:"PATCH",body:{status,note}});
+  } catch (error) {
+    alert("Could not update the seller.\n\n" + error.message);
+    return;
+  }
+  await loadData();
+}
+
+/* =====================================================
+   PRICES AND BUYERS (still stored in this browser)
+===================================================== */
+
 function renderPrices(){
   const search=($("priceSearch").value||"").toLowerCase();
   const market=$("priceMarket").value||"";
@@ -227,12 +405,24 @@ function renderBuyers(){
       </div>
     </article>`).join("");
 }
+
+/* =====================================================
+   USER ACCOUNTS
+===================================================== */
+
 function renderUsers(){
   const users=getUsers();
-  $("usersTable").innerHTML=users.length?users.map(user=>`
-    <tr><td><strong>${esc(user.username||"Not recorded")}</strong></td><td>${esc(user.email||"Not recorded")}</td><td>${esc(user.id||"—")}</td></tr>
-  `).join(""):`<tr><td colspan="3" class="empty">No registered user accounts found in this browser.</td></tr>`;
+  $("usersTable").innerHTML=users.length?users.map(u=>`<tr>
+    <td><strong>${esc(u.full_name)}</strong><br><small>@${esc(u.username)}</small></td>
+    <td><span class="status-pill ${esc(u.role)}">${u.role==="seller"?"Seller":"Buyer"}</span></td>
+    <td><span class="status-pill ${esc(u.status)}">${{pending:"Waiting",approved:u.role==="seller"?"Verified":"Active",rejected:"Not approved"}[u.status]}</span></td>
+    <td>${esc([u.barangay,u.municipality].filter(Boolean).join(", ")||"—")}</td>
+    <td>${esc(u.phone||"—")}</td>
+    <td>${esc(u.email)}</td>
+    <td>${shortDate(u.created_at)}</td>
+  </tr>`).join(""):`<tr><td colspan="7" class="empty">${esc(loadError||"No registered accounts yet.")}</td></tr>`;
 }
+
 function exportReports(){
   const reports=getReports();
   if(!reports.length){alert("There are no reports to export.");return;}
@@ -243,20 +433,36 @@ function exportReports(){
   link.href=url;link.download="fishmarket-catch-reports.csv";link.click();URL.revokeObjectURL(url);
 }
 
-$("adminLoginForm").addEventListener("submit",event=>{
+/* =====================================================
+   EVENTS
+===================================================== */
+
+$("adminLoginForm").addEventListener("submit",async event=>{
   event.preventDefault();
-  const username=$("adminUsername").value.trim(),password=$("adminPassword").value;
-  if(username===ADMIN_USERNAME&&password===ADMIN_PASSWORD){
-    sessionStorage.setItem(ADMIN_SESSION_KEY,"authenticated");
+  const button=event.submitter;
+  if(button)button.disabled=true;
+  try{
+    const {token}=await api("/api/admin/login",{method:"POST",body:{username:$("adminUsername").value.trim(),password:$("adminPassword").value}});
+    sessionStorage.setItem(ADMIN_TOKEN_KEY,token);
     $("loginError").textContent="";
+    $("adminPassword").value="";
     showAdmin();
-  }else $("loginError").textContent="Invalid administrator username or password.";
+  }catch(error){
+    $("loginError").textContent=error.message;
+  }finally{
+    if(button)button.disabled=false;
+  }
 });
 $("logoutButton").addEventListener("click",()=>{
-  sessionStorage.removeItem(ADMIN_SESSION_KEY);showLogin();$("adminPassword").value="";
+  sessionStorage.removeItem(ADMIN_TOKEN_KEY);showLogin();$("adminPassword").value="";
 });
 document.querySelectorAll(".nav-item").forEach(button=>button.addEventListener("click",()=>goToPage(button.dataset.page)));
 document.querySelectorAll("[data-goto]").forEach(button=>button.addEventListener("click",()=>goToPage(button.dataset.goto)));
+document.querySelectorAll(".verify-tab").forEach(tab=>tab.addEventListener("click",()=>{verifyFilter=tab.dataset.filter;renderVerification();}));
+$("verifyGrid").addEventListener("click",event=>{
+  const button=event.target.closest("[data-verify]");
+  if(button)setSellerStatus(button.dataset.verify,button.dataset.status);
+});
 $("reportSearch").addEventListener("input",renderReports);
 $("reportLocation").addEventListener("change",renderReports);
 $("priceSearch").addEventListener("input",renderPrices);
@@ -274,9 +480,6 @@ $("buyersGrid").addEventListener("click",event=>{
   const button=event.target.closest("[data-buyer-name]");
   if(!button)return;
   saveBuyerStatus(button.dataset.buyerName,button.dataset.nextStatus);
-  renderBuyers();updateStats();
+  renderBuyers();
 });
-window.addEventListener("storage",event=>{
-  if([REPORTS_KEY,USERS_KEY,BUYER_STATUS_KEY,PRICE_OVERRIDE_KEY].includes(event.key))refreshAll();
-});
-if(sessionStorage.getItem(ADMIN_SESSION_KEY)==="authenticated")showAdmin();else showLogin();
+if(sessionStorage.getItem(ADMIN_TOKEN_KEY))showAdmin();else showLogin();

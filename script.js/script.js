@@ -1,27 +1,69 @@
- 
-const AUTH_USERS_KEY = "fishMarketAccounts";
-const AUTH_SESSION_KEY = "fishMarketCurrentUser";
-
 /* =====================================
-   AUTHENTICATION
+   BACKEND CONNECTION
+   All accounts and reports are stored in Supabase
+   through the Node.js backend (npm run dev).
 ===================================== */
 
-function getRegisteredUsers() {
-    try {
-        return JSON.parse(
-            localStorage.getItem(AUTH_USERS_KEY) || "[]"
-        );
-    } catch (error) {
-        return [];
+const AUTH_TOKEN_KEY = "fishMarketAuthToken";
+
+const API_BASE_URL = (() => {
+    const host = window.location.hostname;
+    const port = window.location.port;
+
+    if (host === "localhost" || host === "127.0.0.1") {
+        return port === "3000" ? "" : "http://localhost:3000";
     }
+
+    if (["5500", "5501", "5502"].includes(port)) {
+        return `http://${host}:3000`;
+    }
+
+    return window.location.origin;
+})();
+
+let currentUser = null;
+
+function getAuthToken() {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || "";
 }
 
-function saveRegisteredUsers(users) {
-    localStorage.setItem(
-        AUTH_USERS_KEY,
-        JSON.stringify(users)
-    );
+// fetch() helper: adds the login token and turns errors into readable messages
+async function apiRequest(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    const token = getAuthToken();
+
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (options.body !== undefined) headers["Content-Type"] = "application/json";
+
+    let response;
+
+    try {
+        response = await fetch(`${API_BASE_URL}${path}`, {
+            ...options,
+            headers,
+            body: options.body !== undefined ? JSON.stringify(options.body) : undefined
+        });
+    } catch (error) {
+        throw new Error(
+            "Cannot reach the server. Make sure the backend is running (npm run dev)."
+        );
+    }
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        const error = new Error(data.error || `Server error (${response.status})`);
+        error.status = response.status;
+        throw error;
+    }
+
+    return data;
 }
+
+
+/* =====================================
+   AUTHENTICATION SCREENS
+===================================== */
 
 function clearAuthErrors() {
     document.querySelectorAll(".auth-error").forEach(error => {
@@ -29,130 +71,31 @@ function clearAuthErrors() {
     });
 }
 
-function showLogin() {
-    document.getElementById("loginPanel")?.classList.remove("hidden");
-    document.getElementById("registerPanel")?.classList.add("hidden");
+function showAuthPanel(panelId) {
+    ["loginPanel", "registerPanel", "pendingPanel"].forEach(id => {
+        document.getElementById(id)?.classList.toggle("hidden", id !== panelId);
+    });
 
     clearAuthErrors();
+}
+
+function showLogin() {
+    showAuthPanel("loginPanel");
 }
 
 function showRegister() {
-    document.getElementById("loginPanel")?.classList.add("hidden");
-    document.getElementById("registerPanel")?.classList.remove("hidden");
-
+    showAuthPanel("registerPanel");
     resetRegisterSteps();
-    clearAuthErrors();
-}
-
-function resetRegisterSteps() {
-    const steps = document.querySelectorAll(".register-step");
-
-    steps.forEach((step, index) => {
-        step.classList.toggle("active", index === 0);
-    });
-}
-
-function getCurrentRegisterStep() {
-    const steps = document.querySelectorAll(".register-step");
-
-    return Array.from(steps).findIndex(step =>
-        step.classList.contains("active")
-    );
-}
-
-function showRegisterError(message) {
-    const error = document.getElementById("registerError");
-
-    if (error) {
-        error.textContent = message;
-    }
 }
 
 function showLoginError(message) {
     const error = document.getElementById("loginError");
-
-    if (error) {
-        error.textContent = message;
-    }
+    if (error) error.textContent = message;
 }
 
-function nextRegisterStep() {
-    const steps = document.querySelectorAll(".register-step");
-    const currentIndex = getCurrentRegisterStep();
-
-    if (currentIndex < 0 || currentIndex >= steps.length - 1) {
-        return;
-    }
-
-    const currentStep = steps[currentIndex];
-    const inputs = currentStep.querySelectorAll("input");
-
-    for (const input of inputs) {
-        if (!input.checkValidity()) {
-            input.reportValidity();
-            return;
-        }
-
-        if (!input.value.trim()) {
-            input.focus();
-            return;
-        }
-    }
-
-    if (currentIndex === 0) {
-        const usernameInput =
-            document.getElementById("registerUsername");
-
-        const username = usernameInput.value.trim().toLowerCase();
-        const users = getRegisteredUsers();
-
-        const exists = users.some(user =>
-            user.username.toLowerCase() === username
-        );
-
-        if (exists) {
-            showRegisterError("Username already exists.");
-            usernameInput.focus();
-            return;
-        }
-    }
-
-    if (currentIndex === 1) {
-        const emailInput =
-            document.getElementById("registerEmail");
-
-        const email = emailInput.value.trim().toLowerCase();
-        const users = getRegisteredUsers();
-
-        const exists = users.some(user =>
-            user.email.toLowerCase() === email
-        );
-
-        if (exists) {
-            showRegisterError("Email already registered.");
-            emailInput.focus();
-            return;
-        }
-    }
-
-    steps[currentIndex].classList.remove("active");
-    steps[currentIndex + 1].classList.add("active");
-
-    clearAuthErrors();
-}
-
-function previousRegisterStep() {
-    const steps = document.querySelectorAll(".register-step");
-    const currentIndex = getCurrentRegisterStep();
-
-    if (currentIndex <= 0) {
-        return;
-    }
-
-    steps[currentIndex].classList.remove("active");
-    steps[currentIndex - 1].classList.add("active");
-
-    clearAuthErrors();
+function showRegisterError(message) {
+    const error = document.getElementById("registerError");
+    if (error) error.textContent = message;
 }
 
 function togglePassword(inputId, button) {
@@ -160,243 +103,386 @@ function togglePassword(inputId, button) {
 
     if (!input) return;
 
-    if (input.type === "password") {
-        input.type = "text";
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
 
-        if (button) {
-            button.textContent = "Hide";
-        }
-    } else {
-        input.type = "password";
-
-        if (button) {
-            button.textContent = "Show";
-        }
-    }
+    if (button) button.textContent = show ? "Hide" : "Show";
 }
 
-function registerAccount(event) {
-    event.preventDefault();
 
-    const usernameInput =
-        document.getElementById("registerUsername");
+/* =====================================
+   REGISTRATION (BUYER OR SELLER)
+===================================== */
 
-    const emailInput =
-        document.getElementById("registerEmail");
+function getSelectedRole() {
+    return document.querySelector('input[name="registerRole"]:checked')?.value || "";
+}
 
-    const passwordInput =
-        document.getElementById("registerPassword");
+// Show the right fields for buyers or sellers
+function applyRegisterRole() {
+    const role = getSelectedRole();
+    const form = document.getElementById("registerForm");
 
-    const confirmInput =
-        document.getElementById("confirmPassword");
+    if (form) form.dataset.role = role;
 
-    if (!usernameInput || !emailInput ||
-        !passwordInput || !confirmInput) {
-        return;
-    }
+    document.querySelectorAll("#registerForm [data-for-role]").forEach(element => {
+        const visible = element.dataset.forRole === role;
 
-    const username = usernameInput.value.trim();
-    const email = emailInput.value.trim().toLowerCase();
-    const password = passwordInput.value;
-    const confirmPassword = confirmInput.value;
+        element.classList.toggle("hidden", !visible);
 
-    if (username.length < 3) {
-        showRegisterError(
-            "Username must be at least 3 characters."
-        );
-        return;
-    }
-
-    if (!/^[a-zA-Z0-9_]+$/.test(username)) {
-        showRegisterError(
-            "Username can only contain letters, numbers, and underscores."
-        );
-        return;
-    }
-
-    if (!emailInput.checkValidity()) {
-        showRegisterError("Enter a valid email address.");
-        return;
-    }
-
-    if (password.length < 6) {
-        showRegisterError(
-            "Password must be at least 6 characters."
-        );
-        return;
-    }
-
-    if (password !== confirmPassword) {
-        showRegisterError("Passwords do not match.");
-        return;
-    }
-
-    const users = getRegisteredUsers();
-
-    if (users.some(user =>
-        user.username.toLowerCase() === username.toLowerCase()
-    )) {
-        showRegisterError("Username already exists.");
-        return;
-    }
-
-    if (users.some(user =>
-        user.email.toLowerCase() === email
-    )) {
-        showRegisterError("Email already registered.");
-        return;
-    }
-
-    users.push({
-        username: username,
-        email: email,
-        password: password
+        element.querySelectorAll("input, select").forEach(input => {
+            if (input.dataset.required === "true") input.required = visible;
+        });
     });
 
-    saveRegisteredUsers(users);
-
-    alert("Account created successfully! Please login.");
-
-    const loginUsername =
-        document.getElementById("loginUsername");
-
-    if (loginUsername) {
-        loginUsername.value = username;
+    const stepTitle = document.getElementById("registerDetailsTitle");
+    if (stepTitle) {
+        stepTitle.textContent = role === "seller"
+            ? "Seller Verification Details"
+            : "Your Details";
     }
-
-    const loginPassword =
-        document.getElementById("loginPassword");
-
-    if (loginPassword) {
-        loginPassword.value = "";
-    }
-
-    showLogin();
 }
 
-function loginAccount(event) {
+function resetRegisterSteps() {
+    document.querySelectorAll(".register-step").forEach((step, index) => {
+        step.classList.toggle("active", index === 0);
+    });
+
+    updateRegisterProgress(0);
+    applyRegisterRole();
+}
+
+function getCurrentRegisterStep() {
+    return Array.from(document.querySelectorAll(".register-step"))
+        .findIndex(step => step.classList.contains("active"));
+}
+
+function updateRegisterProgress(index) {
+    document.querySelectorAll(".register-progress span").forEach((dot, i) => {
+        dot.classList.toggle("done", i <= index);
+    });
+}
+
+function validateRegisterStep(step) {
+    const fields = step.querySelectorAll("input, select");
+
+    for (const field of fields) {
+        if (field.closest(".hidden")) continue;
+
+        if (!field.checkValidity()) {
+            field.reportValidity();
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function nextRegisterStep() {
+    const steps = document.querySelectorAll(".register-step");
+    const currentIndex = getCurrentRegisterStep();
+
+    if (currentIndex < 0 || currentIndex >= steps.length - 1) return;
+
+    clearAuthErrors();
+
+    if (currentIndex === 0 && !getSelectedRole()) {
+        showRegisterError("Please choose Buyer or Seller.");
+        return;
+    }
+
+    if (!validateRegisterStep(steps[currentIndex])) return;
+
+    if (currentIndex === 1) {
+        const username = document.getElementById("registerUsername").value.trim();
+        const password = document.getElementById("registerPassword").value;
+        const confirm = document.getElementById("confirmPassword").value;
+
+        if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+            showRegisterError("Username can only contain letters, numbers, and underscores.");
+            return;
+        }
+
+        if (password !== confirm) {
+            showRegisterError("Passwords do not match.");
+            return;
+        }
+    }
+
+    steps[currentIndex].classList.remove("active");
+    steps[currentIndex + 1].classList.add("active");
+    updateRegisterProgress(currentIndex + 1);
+}
+
+function previousRegisterStep() {
+    const steps = document.querySelectorAll(".register-step");
+    const currentIndex = getCurrentRegisterStep();
+
+    if (currentIndex <= 0) return;
+
+    steps[currentIndex].classList.remove("active");
+    steps[currentIndex - 1].classList.add("active");
+    updateRegisterProgress(currentIndex - 1);
+
+    clearAuthErrors();
+}
+
+async function registerAccount(event) {
     event.preventDefault();
+    clearAuthErrors();
 
-    const usernameInput =
-        document.getElementById("loginUsername");
+    const steps = document.querySelectorAll(".register-step");
+    const lastStep = steps[steps.length - 1];
 
-    const passwordInput =
-        document.getElementById("loginPassword");
-
-    if (!usernameInput || !passwordInput) {
+    if (getCurrentRegisterStep() !== steps.length - 1) {
+        nextRegisterStep();
         return;
     }
 
-    const usernameOrEmail =
-        usernameInput.value.trim().toLowerCase();
+    if (!validateRegisterStep(lastStep)) return;
 
-    const password = passwordInput.value;
+    const value = id => document.getElementById(id)?.value.trim() || "";
+    const role = getSelectedRole();
 
-    if (!usernameOrEmail || !password) {
-        showLoginError(
-            "Please enter your username/email and password."
-        );
-        return;
+    const payload = {
+        role,
+        username: value("registerUsername"),
+        email: value("registerEmail"),
+        password: document.getElementById("registerPassword").value,
+        fullName: value("registerFullName"),
+        phone: value("registerPhone"),
+        municipality: value("registerMunicipality"),
+        barangay: value("registerBarangay"),
+        businessName: value("registerBusiness"),
+        fishrNumber: value("registerFishr"),
+        boatName: value("registerBoat"),
+        association: value("registerAssociation"),
+        certify: Boolean(document.getElementById("registerCertify")?.checked)
+    };
+
+    const submitButton = event.submitter || lastStep.querySelector('[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+        const result = await apiRequest("/api/auth/register", {
+            method: "POST",
+            body: payload
+        });
+
+        localStorage.setItem(AUTH_TOKEN_KEY, result.token);
+        document.getElementById("registerForm")?.reset();
+
+        enterApp(result.user);
+    } catch (error) {
+        showRegisterError(error.message);
+    } finally {
+        if (submitButton) submitButton.disabled = false;
     }
-
-    const users = getRegisteredUsers();
-
-    const user = users.find(account =>
-        account.username.toLowerCase() === usernameOrEmail ||
-        account.email.toLowerCase() === usernameOrEmail
-    );
-
-    if (!user) {
-        showLoginError("Account not found.");
-        return;
-    }
-
-    if (user.password !== password) {
-        showLoginError("Incorrect password.");
-        return;
-    }
-
-    localStorage.setItem(
-        AUTH_SESSION_KEY,
-        user.username
-    );
-
-    openAuthenticatedApp(user.username);
 }
 
-function openAuthenticatedApp(username) {
-    const authScreen = document.getElementById("authScreen");
-    const appShell = document.getElementById("appShell");
 
-    authScreen?.classList.add("hidden");
-    appShell?.classList.remove("hidden");
+/* =====================================
+   LOGIN / LOGOUT / SESSION
+===================================== */
 
-    console.log("Logged in as:", username);
+async function loginAccount(event) {
+    event.preventDefault();
+    clearAuthErrors();
+
+    const username = document.getElementById("loginUsername")?.value.trim();
+    const password = document.getElementById("loginPassword")?.value;
+
+    if (!username || !password) {
+        showLoginError("Please enter your username/email and password.");
+        return;
+    }
+
+    const submitButton = event.submitter;
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+        const result = await apiRequest("/api/auth/login", {
+            method: "POST",
+            body: { username, password }
+        });
+
+        localStorage.setItem(AUTH_TOKEN_KEY, result.token);
+        document.getElementById("loginForm")?.reset();
+
+        enterApp(result.user);
+    } catch (error) {
+        showLoginError(error.message);
+    } finally {
+        if (submitButton) submitButton.disabled = false;
+    }
+}
+
+// Decide what the user sees after logging in
+function enterApp(user) {
+    currentUser = user;
+
+    if (user.role === "seller" && user.status !== "approved") {
+        showPendingScreen(user);
+        return;
+    }
+
+    openAuthenticatedApp(user);
+}
+
+// Sellers waiting for (or refused) verification
+function showPendingScreen(user) {
+    document.getElementById("appShell")?.classList.add("hidden");
+    document.getElementById("authScreen")?.classList.remove("hidden");
+
+    showAuthPanel("pendingPanel");
+
+    const rejected = user.status === "rejected";
+
+    document.getElementById("pendingPanel")?.classList.toggle("is-rejected", rejected);
+
+    document.getElementById("pendingIcon").textContent = rejected ? "✕" : "⏳";
+
+    document.getElementById("pendingTitle").textContent = rejected
+        ? "Verification Not Approved"
+        : "Waiting for Verification";
+
+    document.getElementById("pendingMessage").textContent = rejected
+        ? "The administrator could not verify your seller account."
+        : "Thank you for registering! The administrator is checking your details. " +
+          "You can sell your catch once your account is approved.";
+
+    const rows = [
+        ["Name", user.full_name],
+        ["Mobile", user.phone],
+        ["Location", [user.barangay, user.municipality].filter(Boolean).join(", ")],
+        ["FishR No.", user.fishr_number],
+        ["Status", rejected ? "Not approved" : "Pending review"]
+    ];
+
+    if (rejected && user.admin_note) rows.push(["Reason", user.admin_note]);
+
+    document.getElementById("pendingDetails").innerHTML = rows.map(([label, value]) => `
+        <div><span>${escapeHTML(label)}</span><strong>${escapeHTML(value || "—")}</strong></div>
+    `).join("");
+}
+
+async function checkSellerStatus(button) {
+    if (button) button.disabled = true;
+
+    try {
+        const { user } = await apiRequest("/api/auth/me");
+
+        if (user.status === "approved") {
+            alert("Your seller account is now verified! Welcome to FishMarket Connect.");
+        }
+
+        enterApp(user);
+    } catch (error) {
+        alert(error.message);
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
+
+function applyRoleToPage(user) {
+    const role = user.role;
+
+    document.body.dataset.role = role;
+
+    const firstName = (user.full_name || user.username || "").split(" ")[0];
+
+    const welcome = document.getElementById("welcomeTitle");
+    if (welcome) {
+        welcome.textContent = role === "buyer"
+            ? `Welcome, ${firstName || "Buyer"}!`
+            : `Welcome, ${firstName || "Fisherfolk"}!`;
+    }
+
+    const name = document.getElementById("userDisplayName");
+    if (name) name.textContent = user.full_name || user.username;
+
+    const badge = document.getElementById("userRoleBadge");
+    if (badge) {
+        badge.textContent = role === "buyer" ? "Buyer" : "✔ Verified Seller";
+        badge.className = `role-badge ${role}`;
+    }
+
+    const fisherName = document.getElementById("fisherName");
+    if (fisherName) fisherName.value = user.full_name || "";
+}
+
+function openAuthenticatedApp(user) {
+    document.getElementById("authScreen")?.classList.add("hidden");
+    document.getElementById("appShell")?.classList.remove("hidden");
+
+    applyRoleToPage(user);
+
+    // Always start on Home
+    showPage("home", document.querySelector('#sideNav button[data-page="home"]'));
 
     renderPrices();
     renderBuyers();
-    renderReports();
-    renderAnalytics();
     updateDashboard();
+
+    if (user.role === "seller") {
+        loadReportsFromServer();
+    }
+
+    loadListings();
 }
 
-function logout() {
-    if (!confirm("Are you sure you want to logout?")) {
+function logout(skipConfirm) {
+    if (!skipConfirm && !confirm("Are you sure you want to logout?")) {
         return;
     }
 
-    localStorage.removeItem(AUTH_SESSION_KEY);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    currentUser = null;
+    reports = [];
+    marketListings = [];
+    delete document.body.dataset.role;
 
     document.getElementById("appShell")?.classList.add("hidden");
     document.getElementById("authScreen")?.classList.remove("hidden");
 
     document.getElementById("loginForm")?.reset();
 
-    clearAuthErrors();
     showLogin();
 }
 
-function checkAuthSession() {
-    const currentUser =
-        localStorage.getItem(AUTH_SESSION_KEY);
+// When the page opens: if there is a saved login, use it
+async function checkAuthSession() {
+    if (!getAuthToken()) {
+        showLogin();
+        return;
+    }
 
-    const authScreen =
-        document.getElementById("authScreen");
-
-    const appShell =
-        document.getElementById("appShell");
-
-    if (currentUser) {
-        authScreen?.classList.add("hidden");
-        appShell?.classList.remove("hidden");
-    } else {
-        authScreen?.classList.remove("hidden");
-        appShell?.classList.add("hidden");
+    try {
+        const { user } = await apiRequest("/api/auth/me");
+        enterApp(user);
+    } catch (error) {
+        if (error.status === 401) {
+            localStorage.removeItem(AUTH_TOKEN_KEY);
+            showLogin();
+        } else {
+            showLogin();
+            showLoginError(error.message);
+        }
     }
 }
 
 function initializeAuthentication() {
-    const loginForm =
-        document.getElementById("loginForm");
+    document.getElementById("loginForm")?.addEventListener("submit", loginAccount);
+    document.getElementById("registerForm")?.addEventListener("submit", registerAccount);
 
-    const registerForm =
-        document.getElementById("registerForm");
+    document.querySelectorAll('input[name="registerRole"]').forEach(input => {
+        input.addEventListener("change", () => {
+            applyRegisterRole();
+            clearAuthErrors();
+        });
+    });
 
-    if (loginForm) {
-        loginForm.addEventListener(
-            "submit",
-            loginAccount
-        );
-    }
-
-    if (registerForm) {
-        registerForm.addEventListener(
-            "submit",
-            registerAccount
-        );
-    }
-
-    checkAuthSession();
+    applyRegisterRole();
 }
 
 initializeAuthentication();
@@ -542,27 +628,231 @@ function getAvailableBuyers() {
 
 
 /* =====================================
-   REPORTS
+   REPORTS (SELLER) AND FRESH CATCH (BUYER)
+   Data comes from Supabase through the backend.
 ===================================== */
 
-let reports = [];
+let reports = [];         // the logged-in seller's own catch reports
+let marketListings = [];  // available fish from verified sellers
 
-try {
-    const savedReports = JSON.parse(
-        localStorage.getItem("fishReports") || "[]"
-    );
+// Seller: load my own catch reports
+async function loadReportsFromServer() {
+    try {
+        const serverReports = await apiRequest("/api/reports");
 
-    reports = Array.isArray(savedReports) ? savedReports : [];
-} catch (error) {
-    reports = [];
+        reports = Array.isArray(serverReports) ? serverReports : [];
+
+        renderReports();
+        renderAnalytics();
+        updateDashboard();
+    } catch (error) {
+        console.warn("Could not load reports:", error.message);
+    }
 }
 
-function saveReports() {
-    localStorage.setItem(
-        "fishReports",
-        JSON.stringify(reports)
-    );
+// Seller: save one new catch report
+async function submitReportToServer(report) {
+    return apiRequest("/api/reports", {
+        method: "POST",
+        body: report
+    });
 }
+
+// Seller: mark as sold / available, or delete
+async function setReportAvailability(id, isAvailable) {
+    try {
+        const updated = await apiRequest(`/api/reports/${encodeURIComponent(id)}`, {
+            method: "PATCH",
+            body: { isAvailable }
+        });
+
+        reports = reports.map(r => String(r.id) === String(id) ? updated : r);
+
+        renderReports();
+        renderAnalytics();
+        loadListings();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function deleteMyReport(id) {
+    if (!confirm("Delete this catch report?")) return;
+
+    try {
+        await apiRequest(`/api/reports/${encodeURIComponent(id)}`, { method: "DELETE" });
+
+        reports = reports.filter(r => String(r.id) !== String(id));
+
+        renderReports();
+        renderAnalytics();
+        updateDashboard();
+        loadListings();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+// Everyone: load fish posted by verified sellers
+async function loadListings() {
+    try {
+        const data = await apiRequest("/api/listings");
+        marketListings = Array.isArray(data) ? data : [];
+    } catch (error) {
+        console.warn("Could not load fresh catch:", error.message);
+        marketListings = [];
+    }
+
+    renderMarket();
+    renderHomeListings();
+}
+
+function formatPeso(value) {
+    return "₱" + Number(value || 0).toLocaleString("en-PH", {
+        maximumFractionDigits: 2
+    });
+}
+
+function formatListingDate(value) {
+    if (!value) return "Date not recorded";
+
+    const date = new Date(`${value}T00:00:00`);
+
+    return isNaN(date)
+        ? value
+        : date.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+}
+
+function listingCardHTML(item) {
+    const seller = item.seller || {};
+    const place = [seller.barangay, seller.municipality].filter(Boolean).join(", ");
+
+    return `
+        <article class="listing-card">
+            ${item.photoUrl
+                ? `<a class="listing-photo" href="${escapeHTML(item.photoUrl)}" target="_blank" rel="noopener">
+                       <img src="${escapeHTML(item.photoUrl)}" alt="Photo of ${escapeHTML(item.species)}" loading="lazy">
+                   </a>`
+                : `<div class="listing-photo no-photo"><span>🐟</span><small>No photo yet</small></div>`}
+
+            <div class="listing-top">
+                <div>
+                    <span class="listing-species">${escapeHTML(item.species)}</span>
+                    <h3>${Number(item.quantity).toLocaleString("en-PH")} kg available</h3>
+                </div>
+                <div class="listing-price">
+                    <strong>${formatPeso(item.price)}</strong>
+                    <small>per kilo</small>
+                </div>
+            </div>
+
+            <div class="listing-seller">
+                <div class="seller-avatar">${escapeHTML((seller.fullName || "?").charAt(0))}</div>
+                <div>
+                    <strong>${escapeHTML(seller.fullName || item.name || "Seller")}</strong>
+                    ${seller.verified ? `<span class="verified-badge">✔ Verified Seller</span>` : ""}
+                </div>
+            </div>
+
+            <ul class="listing-meta">
+                <li>📍 ${escapeHTML(place || "Location not set")}</li>
+                <li>🗓️ Caught ${escapeHTML(formatListingDate(item.date))}</li>
+                ${seller.boatName ? `<li>🚤 ${escapeHTML(seller.boatName)}</li>` : ""}
+                <li>🏪 Selling at: ${escapeHTML(item.location || "—")}</li>
+            </ul>
+
+            ${item.notes ? `<p class="listing-notes">“${escapeHTML(item.notes)}”</p>` : ""}
+
+        </article>
+    `;
+}
+
+function renderMarket() {
+    const list = document.getElementById("marketList");
+    if (!list) return;
+
+    const search = (document.getElementById("marketSearch")?.value || "").toLowerCase();
+    const species = document.getElementById("marketSpecies")?.value || "";
+    const town = document.getElementById("marketTown")?.value || "";
+
+    const filtered = marketListings.filter(item => {
+        const seller = item.seller || {};
+        const text = [
+            item.species, item.location, item.notes,
+            seller.fullName, seller.barangay, seller.municipality
+        ].join(" ").toLowerCase();
+
+        return (!search || text.includes(search)) &&
+            (!species || item.species === species) &&
+            (!town || seller.municipality === town);
+    });
+
+    const count = document.getElementById("marketCount");
+    if (count) {
+        count.textContent = `${filtered.length} listing${filtered.length === 1 ? "" : "s"}`;
+    }
+
+    list.innerHTML = filtered.length
+        ? filtered.map(listingCardHTML).join("")
+        : `<div class="empty-state">
+               <span>🐟</span>
+               <p>${marketListings.length
+                   ? "No fish matches your search."
+                   : "No fresh catch posted yet. Check again later!"}</p>
+           </div>`;
+}
+
+function renderHomeListings() {
+    const container = document.getElementById("homeListings");
+
+    if (container) {
+        container.innerHTML = marketListings.length
+            ? marketListings.slice(0, 3).map(listingCardHTML).join("")
+            : `<div class="empty-state"><span>🐟</span><p>No fresh catch posted yet.</p></div>`;
+    }
+
+    const listingCount = document.getElementById("listingCount");
+    if (listingCount) listingCount.textContent = marketListings.length;
+
+    const sellerCount = document.getElementById("verifiedSellerCount");
+    if (sellerCount) {
+        sellerCount.textContent = new Set(marketListings.map(item => item.sellerId)).size;
+    }
+
+    const lowest = marketListings.reduce(
+        (best, item) => (!best || item.price < best.price ? item : best),
+        null
+    );
+
+    const bestPrice = document.getElementById("bestListingPrice");
+    const bestFish = document.getElementById("bestListingFish");
+    if (bestPrice) bestPrice.textContent = lowest ? formatPeso(lowest.price) : "₱0";
+    if (bestFish) bestFish.textContent = lowest ? `${lowest.species} / kg` : "No listings yet";
+}
+
+function openMarket() {
+    showPage("market", document.querySelector('#sideNav button[data-page="market"]'));
+}
+
+["marketSearch", "marketSpecies", "marketTown"].forEach(id => {
+    document.getElementById(id)?.addEventListener("input", renderMarket);
+});
+
+// Buttons on "My Submitted Reports"
+document.getElementById("myReports")?.addEventListener("click", event => {
+    const button = event.target.closest("[data-report-action]");
+    if (!button) return;
+
+    const id = button.dataset.reportId;
+
+    if (button.dataset.reportAction === "toggle") {
+        setReportAvailability(id, button.dataset.available !== "true");
+    }
+
+    if (button.dataset.reportAction === "delete") {
+        deleteMyReport(id);
+    }
+});
  /* =====================================================
    REGIONAL FISH CATCH REPORTS
    Mamburao, Sablayan, San Jose, Batangas
@@ -1779,8 +2069,82 @@ if (catchDateInput) {
         String(today.getDate()).padStart(2, "0");
 }
 
+/* =====================================
+   CATCH PHOTO (SELLER)
+   The photo is made smaller in the browser before upload,
+   so it is quick to send even on mobile data.
+===================================== */
+
+let selectedCatchPhoto = ""; // data URL of the resized photo
+
+function resizeImageFile(file, maxSize = 1280, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+
+        img.onload = () => {
+            const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+            const canvas = document.createElement("canvas");
+
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            URL.revokeObjectURL(url);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error("This picture could not be opened. Please use a JPG or PNG photo."));
+        };
+
+        img.src = url;
+    });
+}
+
+function clearCatchPhoto() {
+    selectedCatchPhoto = "";
+
+    const input = document.getElementById("catchPhoto");
+    if (input) input.value = "";
+
+    document.getElementById("photoPreview")?.classList.add("hidden");
+    document.getElementById("photoDrop")?.classList.remove("hidden");
+}
+
+document.getElementById("catchPhoto")?.addEventListener("change", async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+        alert("Please choose a picture file.");
+        clearCatchPhoto();
+        return;
+    }
+
+    if (file.size > 20 * 1024 * 1024) {
+        alert("This picture is too big. Please choose a smaller photo.");
+        clearCatchPhoto();
+        return;
+    }
+
+    try {
+        selectedCatchPhoto = await resizeImageFile(file);
+
+        document.getElementById("photoPreviewImg").src = selectedCatchPhoto;
+        document.getElementById("photoPreview")?.classList.remove("hidden");
+        document.getElementById("photoDrop")?.classList.add("hidden");
+    } catch (error) {
+        alert(error.message);
+        clearCatchPhoto();
+    }
+});
+
+document.getElementById("photoRemove")?.addEventListener("click", clearCatchPhoto);
+
 document.getElementById("catchForm")
-    ?.addEventListener("submit", function(e) {
+    ?.addEventListener("submit", async function(e) {
         e.preventDefault();
 
         const buyerName =
@@ -1794,6 +2158,7 @@ document.getElementById("catchForm")
             id:Date.now(),
 
             name:
+                currentUser?.full_name ||
                 document.getElementById("fisherName").value.trim(),
 
             species:
@@ -1815,7 +2180,9 @@ document.getElementById("catchForm")
                 document.getElementById("catchDate").value,
 
             notes:
-                document.getElementById("notes").value.trim()
+                document.getElementById("notes").value.trim(),
+
+            photo: selectedCatchPhoto || undefined
         };
 
         if (
@@ -1830,13 +2197,32 @@ document.getElementById("catchForm")
             return;
         }
 
-        reports.unshift(report);
+        const submitButton = this.querySelector('[type="submit"]');
+        if (submitButton) submitButton.disabled = true;
 
-        saveReports();
+        try {
+            // Save to Supabase; use the saved copy (it has the real id)
+            const savedReport = await submitReportToServer(report);
+            reports.unshift(savedReport);
+            loadListings();
+        } catch (error) {
+            console.error("Could not save report to Supabase:", error);
+            alert(
+                "Could not save the report.\n\n" + error.message
+            );
+            return;
+        } finally {
+            if (submitButton) submitButton.disabled = false;
+        }
 
         alert("Report submitted successfully!");
 
         this.reset();
+        clearCatchPhoto();
+
+        if (currentUser) {
+            document.getElementById("fisherName").value = currentUser.full_name || "";
+        }
 
         const today = new Date();
 
@@ -1867,11 +2253,24 @@ function renderReports() {
     if (!container) return;
 
     container.innerHTML = reports.length
-        ? reports.map(r => `
-            <div class="report-item">
-                <h3>
-                    ${escapeHTML(r.species)} - ${r.quantity} kg
-                </h3>
+        ? reports.map(r => {
+            const available = r.isAvailable !== false;
+
+            return `
+            <div class="report-item ${available ? "" : "is-sold"} ${r.photoUrl ? "has-photo" : ""}">
+                ${r.photoUrl ? `
+                    <a class="report-photo" href="${escapeHTML(r.photoUrl)}" target="_blank" rel="noopener">
+                        <img src="${escapeHTML(r.photoUrl)}" alt="Photo of ${escapeHTML(r.species)}" loading="lazy">
+                    </a>
+                ` : ""}
+                <div class="report-item-head">
+                    <h3>
+                        ${escapeHTML(r.species)} - ${r.quantity} kg
+                    </h3>
+                    <span class="status-pill ${available ? "available" : "sold"}">
+                        ${available ? "Available to buyers" : "Sold"}
+                    </span>
+                </div>
 
                 <p>Fisherfolk: ${escapeHTML(r.name)}</p>
                 <p>Buyer: ${escapeHTML(r.location)}</p>
@@ -1890,8 +2289,23 @@ function renderReports() {
                 ${r.notes ? `
                     <p>Notes: ${escapeHTML(r.notes)}</p>
                 ` : ""}
+
+                <div class="report-actions">
+                    <button type="button" class="btn-outline"
+                            data-report-action="toggle"
+                            data-report-id="${escapeHTML(r.id)}"
+                            data-available="${available}">
+                        ${available ? "Mark as Sold" : "Mark as Available"}
+                    </button>
+                    <button type="button" class="btn-danger"
+                            data-report-action="delete"
+                            data-report-id="${escapeHTML(r.id)}">
+                        Delete
+                    </button>
+                </div>
             </div>
-        `).join("")
+        `;
+        }).join("")
         : "<p>No reports submitted.</p>";
 }
 
@@ -2851,3 +3265,56 @@ if (chatForm && chatInput && chatSendButton) {
 }
 
  
+// =================================
+// HAMBURGER MENU FUNCTIONS
+// =================================
+
+function toggleNav() {
+    const nav = document.getElementById("sideNav");
+    const overlay = document.getElementById("navOverlay");
+    const menuButton = document.getElementById("menuToggle");
+
+    const isOpen = nav.classList.toggle("open");
+
+    overlay.classList.toggle("show", isOpen);
+
+    menuButton.setAttribute("aria-expanded", isOpen);
+}
+
+function closeNav() {
+    const nav = document.getElementById("sideNav");
+    const overlay = document.getElementById("navOverlay");
+    const menuButton = document.getElementById("menuToggle");
+
+    nav.classList.remove("open");
+    overlay.classList.remove("show");
+
+    menuButton.setAttribute("aria-expanded", "false");
+}
+
+
+
+
+
+// =================================
+// SIDEBAR MENU FUNCTIONS
+// =================================
+
+function toggleNav() {
+    const nav = document.getElementById("sideNav");
+    const overlay = document.getElementById("navOverlay");
+    const menuButton = document.getElementById("menuToggle");
+
+    const isOpen = nav.classList.toggle("open");
+
+    overlay.classList.toggle("show", isOpen);
+    menuButton.classList.toggle("hidden", isOpen);
+}
+
+function closeNav() {
+    document.getElementById("sideNav").classList.remove("open");
+    document.getElementById("navOverlay").classList.remove("show");
+    document.getElementById("menuToggle").classList.remove("hidden");
+}
+
+checkAuthSession();

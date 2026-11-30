@@ -1268,23 +1268,16 @@ footer {
 ========================================= */
 
 #authScreen {
-    position: fixed;
-    inset: 0;
-    z-index: 99999;
+    min-height: 100vh;
+    width: 100%;
     display: flex;
     justify-content: center;
     align-items: center;
-    padding: 20px;
 
-    background:
-        linear-gradient(
-            135deg,
-            #0069ec,
-            #079bd5,
-            #25a3ff
-        );
-
-    overflow-y: auto;
+    background-image: url("images/fish-login-bg.png");
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
 }
 
 .auth-container {
@@ -2120,3 +2113,326 @@ footer {
     text-decoration: none;
 }
 .admin-entry a:hover { text-decoration: underline; }
+
+
+
+
+/* =================================
+   MAIN SYSTEM BACKGROUND
+================================= */
+
+#appShell {
+    min-height: 100vh;
+
+    background-image:
+        linear-gradient(
+            rgba(240, 248, 255, 0.78),
+            rgba(240, 248, 255, 0.78)
+        ),
+        url("images/fish-login-bg.png");
+
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+}
+
+/* Make main content transparent */
+#appShell main {
+    background: transparent;
+}
+
+/* Keep pages transparent */
+#appShell .page {
+    background: transparent;
+}
+
+
+/* =================================
+   HAMBURGER MENU BUTTON
+================================= */
+
+
+#menuToggle {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    left: auto;
+
+    z-index: 1002;
+    width: 48px;
+    height: 45px;
+
+    border: none;
+    border-radius: 10px;
+
+    background: #087caf;
+    color: white;
+
+    font-size: 27px;
+    cursor: pointer;
+
+    box-shadow: 0 3px 12px rgba(0,0,0,0.2);
+}
+
+#menuToggle:hover {
+    background: #05618c;
+}
+
+/* =================================
+   SIDEBAR NAVIGATION
+================================= */
+
+
+/* =================================
+   RIGHT SIDE NAVIGATION
+================================= */
+
+#sideNav {
+    position: fixed;
+    top: 0;
+    right: 0;
+    left: auto;
+
+    width: 270px;
+    height: 100vh;
+
+    background: rgba(255,255,255,0.96);
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+
+    z-index: 1001;
+
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+
+    padding: 20px 15px;
+    gap: 10px;
+
+    box-shadow: -5px 0 25px rgba(0,0,0,0.15);
+
+    /* Hidden on the right */
+    transform: translateX(110%);
+    transition: transform 0.3s ease;
+
+    overflow-y: auto;
+}
+
+/* OPEN SIDEBAR */
+#sideNav.open {
+    transform: translateX(0);
+}
+
+/* SIDEBAR HEADER */
+
+.sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    padding: 10px 5px 20px;
+    border-bottom: 1px solid #ddd;
+    margin-bottom: 10px;
+}
+
+.sidebar-header h2 {
+    font-size: 17px;
+    color: #087caf;
+    margin: 0;
+}
+
+.sidebar-header button {
+    border: none;
+    background: transparent;
+    color: #333;
+    font-size: 22px;
+    cursor: pointer;
+}
+
+/* SIDEBAR LINKS */
+
+#sideNav > button:not(.sidebar-header button) {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+
+    width: 100%;
+    padding: 13px 15px;
+
+    border: none;
+    border-radius: 9px;
+
+    background: transparent;
+    color: #334155;
+
+    font-size: 15px;
+    text-align: left;
+
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+#sideNav > button:hover,
+#sideNav > button.active {
+    background: #087caf;
+    color: white;
+}
+
+/* NAVIGATION ICONS */
+
+#sideNav .nav-icon {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+}
+
+/* =================================
+   DARK OVERLAY
+================================= */
+
+#navOverlay {
+    position: fixed;
+    inset: 0;
+
+    background: rgba(0,0,0,0.4);
+
+    z-index: 1000;
+
+    opacity: 0;
+    visibility: hidden;
+
+    transition: 0.3s ease;
+}
+
+#navOverlay.show {
+    opacity: 1;
+    visibility: visible;
+}
+
+/* =================================
+   MOBILE RESPONSIVENESS
+================================= */
+
+@media (max-width: 480px) {
+    #sideNav {
+        width: 260px;
+        max-width: 85%;
+    }
+}
+
+
+
+
+
+
+/* HAMBURGER BUTTON */
+#menuToggle {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 1002;
+    width: 48px;
+    height: 45px;
+    background: #087caf;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 27px;
+    cursor: pointer;
+}
+
+#menuToggle.hidden {
+    display: none;
+}
+
+/* RIGHT SIDEBAR */
+#sideNav {
+    position: fixed;
+    top: 0;
+    right: 0;
+    left: auto;
+    width: 270px;
+    height: 100vh;
+    z-index: 1001;
+
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 20px 15px;
+
+    background: rgba(255,255,255,0.96);
+    backdrop-filter: blur(15px);
+
+    box-shadow: -5px 0 25px rgba(0,0,0,0.15);
+
+    transform: translateX(110%);
+    transition: transform 0.3s ease;
+}
+
+#sideNav.open {
+    transform: translateX(0);
+}
+
+/* SIDEBAR HEADER */
+.sidebar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.sidebar-header h2 {
+    font-size: 17px;
+    color: #087caf;
+}
+
+.sidebar-header button {
+    border: none;
+    background: transparent;
+    font-size: 22px;
+    cursor: pointer;
+}
+
+/* NAVIGATION ITEMS */
+#sideNav > button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 13px;
+    width: 100%;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+
+#sideNav > button:hover,
+#sideNav > button.active {
+    background: #087caf;
+    color: white;
+}
+
+#sideNav .nav-icon {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+}
+
+/* OVERLAY */
+#navOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(0,0,0,0.4);
+    opacity: 0;
+    visibility: hidden;
+    transition: 0.3s;
+}
+
+#navOverlay.show {
+    opacity: 1;
+    visibility: visible;
+}

@@ -6,6 +6,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FishMarket Connect</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="theme.css">
+    <!-- Installable app (PWA) -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#079bd5">
+    <meta name="description" content="Buy and sell fresh fish in Occidental Mindoro.">
+    <link rel="icon" type="image/png" href="images/app-icons/favicon-48.png">
+    <link rel="apple-touch-icon" href="images/app-icons/apple-touch-icon.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="FishMarket">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <script src="pwa.js" defer></script>
     
 </head>
 <body>
@@ -23,12 +35,12 @@
             </div>
 
             <h1>FishMarket Connect</h1>
-            <p class="auth-subtitle">Welcome back! Please log in.</p>
+            <p class="auth-subtitle">Buy and sell fresh fish in Occidental Mindoro.</p>
 
             <form id="loginForm">
-                <label for="loginUsername">Username</label>
+                <label for="loginUsername">Username or Email</label>
                 <input type="text" id="loginUsername"
-                       placeholder="Enter your username" required>
+                       placeholder="Enter your username or email" required>
 
                 <label for="loginPassword">Password</label>
                 <div class="password-field">
@@ -52,6 +64,10 @@
             <p class="admin-entry">
                 Administrator? <a href="admin.html">Open Admin Portal</a>
             </p>
+
+            <button type="button" class="install-app-btn hidden" data-install-app>
+                📲 Install FishMarket Connect app
+            </button>
         </div>
 
         <!-- REGISTER -->
@@ -63,49 +79,60 @@
             <h1>Create Account</h1>
             <p class="auth-subtitle">Join FishMarket Connect</p>
 
-            <form id="registerForm">
+            <div class="register-progress" aria-hidden="true">
+                <span class="done"></span><span></span><span></span>
+            </div>
 
-                <!-- REGISTER STEP 1 -->
+            <form id="registerForm" novalidate>
+
+                <!-- STEP 1: BUYER OR SELLER -->
                 <div class="register-step active" data-step="1">
-                    <label for="registerUsername">Username</label>
-                    <input type="text" id="registerUsername"
-                           placeholder="Create your username"
-                           minlength="3" required>
+                    <p class="step-label">I want to…</p>
+
+                    <div class="role-options">
+                        <label class="role-option">
+                            <input type="radio" name="registerRole" value="buyer">
+                            <span class="role-card">
+                                <span class="role-icon">🛒</span>
+                                <strong>Buy fish</strong>
+                                <small>Buyer · see fresh catch, prices and fish markets</small>
+                            </span>
+                        </label>
+
+                        <label class="role-option">
+                            <input type="radio" name="registerRole" value="seller">
+                            <span class="role-card">
+                                <span class="role-icon">🎣</span>
+                                <strong>Sell my catch</strong>
+                                <small>Seller / Fisherfolk · needs admin verification</small>
+                            </span>
+                        </label>
+                    </div>
 
                     <button type="button" class="auth-submit"
-                            onclick="nextRegisterStep(1)">
+                            onclick="nextRegisterStep()">
                         Continue
                     </button>
                 </div>
 
-                <!-- REGISTER STEP 2 -->
+                <!-- STEP 2: ACCOUNT -->
                 <div class="register-step" data-step="2">
+                    <p class="step-label">Account</p>
+
+                    <label for="registerUsername">Username</label>
+                    <input type="text" id="registerUsername"
+                           placeholder="Create your username"
+                           minlength="3" maxlength="30" required>
+
                     <label for="registerEmail">Email Address</label>
                     <input type="email" id="registerEmail"
                            placeholder="Enter your email" required>
 
-                    <div class="step-buttons">
-                        <button type="button" class="auth-back"
-                                onclick="previousRegisterStep(2)">
-                            Back
-                        </button>
-
-                        <button type="button" class="auth-submit"
-                                onclick="nextRegisterStep(2)">
-                            Continue
-                        </button>
-                    </div>
-                </div>
-
-                <!-- REGISTER STEP 3 -->
-                <div class="register-step" data-step="3">
                     <label for="registerPassword">Password</label>
-
                     <div class="password-field">
                         <input type="password" id="registerPassword"
-                               placeholder="Create your password"
+                               placeholder="At least 6 characters"
                                minlength="6" required>
-
                         <button type="button" class="password-toggle"
                                 onclick="togglePassword('registerPassword', this)">
                             Show
@@ -113,12 +140,10 @@
                     </div>
 
                     <label for="confirmPassword">Confirm Password</label>
-
                     <div class="password-field">
                         <input type="password" id="confirmPassword"
                                placeholder="Confirm your password"
                                minlength="6" required>
-
                         <button type="button" class="password-toggle"
                                 onclick="togglePassword('confirmPassword', this)">
                             Show
@@ -127,10 +152,89 @@
 
                     <div class="step-buttons">
                         <button type="button" class="auth-back"
-                                onclick="previousRegisterStep(3)">
+                                onclick="previousRegisterStep()">
                             Back
                         </button>
+                        <button type="button" class="auth-submit"
+                                onclick="nextRegisterStep()">
+                            Continue
+                        </button>
+                    </div>
+                </div>
 
+                <!-- STEP 3: DETAILS / SELLER VERIFICATION -->
+                <div class="register-step" data-step="3">
+                    <p class="step-label" id="registerDetailsTitle">Your Details</p>
+
+                    <div class="verify-note hidden" data-for-role="seller">
+                        🛡️ The administrator will check these details before
+                        your fish can be shown to buyers.
+                    </div>
+
+                    <label for="registerFullName">Full Name</label>
+                    <input type="text" id="registerFullName"
+                           placeholder="e.g. Juan Dela Cruz" minlength="3" required>
+
+                    <label for="registerPhone">Mobile Number</label>
+                    <input type="tel" id="registerPhone"
+                           placeholder="09XXXXXXXXX"
+                           pattern="(09|\+639)[0-9]{9}" required>
+
+                    <label for="registerMunicipality">Municipality</label>
+                    <select id="registerMunicipality" required>
+                        <option value="">Select municipality</option>
+                        <option>Abra de Ilog</option>
+                        <option>Calintaan</option>
+                        <option>Looc</option>
+                        <option>Lubang</option>
+                        <option>Magsaysay</option>
+                        <option>Mamburao</option>
+                        <option>Paluan</option>
+                        <option>Rizal</option>
+                        <option>Sablayan</option>
+                        <option>San Jose</option>
+                        <option>Santa Cruz</option>
+                        <option>Batangas City</option>
+                        <option>Other</option>
+                    </select>
+
+                    <!-- Buyer only -->
+                    <div class="hidden" data-for-role="buyer">
+                        <label for="registerBusiness">Store / Business Name <small>(optional)</small></label>
+                        <input type="text" id="registerBusiness"
+                               placeholder="e.g. Aling Nena's Carinderia">
+                    </div>
+
+                    <!-- Seller only -->
+                    <div class="hidden" data-for-role="seller">
+                        <label for="registerBarangay">Barangay</label>
+                        <input type="text" id="registerBarangay"
+                               placeholder="e.g. Tayamaan" data-required="true">
+
+                        <label for="registerFishr">FishR Registration No.</label>
+                        <input type="text" id="registerFishr"
+                               placeholder="From your BFAR FishR ID"
+                               minlength="5" data-required="true">
+
+                        <label for="registerBoat">Boat Name <small>(optional)</small></label>
+                        <input type="text" id="registerBoat"
+                               placeholder="e.g. Bangka ni Juan">
+
+                        <label for="registerAssociation">Fisherfolk Association <small>(optional)</small></label>
+                        <input type="text" id="registerAssociation"
+                               placeholder="e.g. Mamburao Fisherfolk Association">
+
+                        <label class="certify-check">
+                            <input type="checkbox" id="registerCertify" data-required="true">
+                            <span>I confirm that these details are true and that I am a registered fisherfolk.</span>
+                        </label>
+                    </div>
+
+                    <div class="step-buttons">
+                        <button type="button" class="auth-back"
+                                onclick="previousRegisterStep()">
+                            Back
+                        </button>
                         <button type="submit" class="auth-submit">
                             Create Account
                         </button>
@@ -144,6 +248,24 @@
                 Already have an account?
                 <button type="button" onclick="showLogin()">Log In</button>
             </p>
+        </div>
+
+        <!-- SELLER WAITING FOR VERIFICATION -->
+        <div id="pendingPanel" class="auth-panel hidden">
+            <div class="pending-icon" id="pendingIcon">⏳</div>
+            <h1 id="pendingTitle">Waiting for Verification</h1>
+            <p class="auth-subtitle" id="pendingMessage"></p>
+
+            <div class="pending-details" id="pendingDetails"></div>
+
+            <button type="button" class="auth-submit"
+                    onclick="checkSellerStatus(this)">
+                Check My Status
+            </button>
+            <button type="button" class="auth-back full-width"
+                    onclick="logout(true)">
+                Log Out
+            </button>
         </div>
 
     </div>
@@ -160,6 +282,11 @@
     <p>Fish Prices, Buyers, Casas & Market Information</p>
     <span>📍 Mamburao, Occidental Mindoro</span>
 
+    <div class="user-chip">
+        <span id="userRoleBadge" class="role-badge"></span>
+        <strong id="userDisplayName"></strong>
+    </div>
+
     <button type="button" id="logoutButton" onclick="logout()">
         Logout
     </button>
@@ -169,42 +296,63 @@
 <!-- =========================================
      NAVIGATION
 ========================================= -->
-<nav>
-    <button class="active" onclick="showPage('home',this)">
-        <img src="script.js/icons/home.png" class="nav-icon" alt="">
-        Home
+
+
+<!-- HAMBURGER BUTTON -->
+<button type="button" id="menuToggle" onclick="toggleNav()">
+    ☰
+</button>
+
+<!-- OVERLAY -->
+<div id="navOverlay" onclick="closeNav()"></div>
+
+<!-- RIGHT SIDEBAR -->
+<nav id="sideNav">
+
+    <div class="sidebar-header">
+        <h2>FishMarket Connect</h2>
+        <button type="button" onclick="closeNav()">✕</button>
+    </div>
+
+    <button class="active" data-page="home" onclick="showPage('home',this); closeNav()">
+        <img src="script.js/icons/home.png" class="nav-icon" alt=""> Home
     </button>
 
-    <button onclick="showPage('prices',this)">
-        <img src="script.js/icons/prices.png" class="nav-icon" alt="">
-        Prices
+    <button data-page="market" data-role="buyer" onclick="showPage('market',this); closeNav()">
+        <img src="script.js/icons/report.png" class="nav-icon" alt=""> Fresh Catch
     </button>
 
-    <button onclick="showPage('buyers',this)">
-        <img src="script.js/icons/casas.png" class="nav-icon" alt="">
-        Casas / Buyers
+    <button data-page="prices" onclick="showPage('prices',this); closeNav()">
+        <img src="script.js/icons/prices.png" class="nav-icon" alt=""> Prices
     </button>
 
-    <button onclick="showPage('map',this)">
-        <img src="script.js/icons/map.png" class="nav-icon" alt="">
-        Map
+    <button data-page="buyers" data-role="seller" onclick="showPage('buyers',this); closeNav()">
+        <img src="script.js/icons/casas.png" class="nav-icon" alt=""> Casas / Buyers
     </button>
 
-    <button onclick="showPage('report',this)">
-        <img src="script.js/icons/report.png" class="nav-icon" alt="">
-        Report
+    <button data-page="map" onclick="showPage('map',this); closeNav()">
+        <img src="script.js/icons/map.png" class="nav-icon" alt=""> Fish Markets Map
     </button>
 
-    <button onclick="showPage('analytics',this)">
-        <img src="script.js/icons/analytics.png" class="nav-icon" alt="">
-        Reports
+    <button data-page="report" data-role="seller" onclick="showPage('report',this); closeNav()">
+        <img src="script.js/icons/report.png" class="nav-icon" alt=""> Sell / Report Catch
     </button>
 
-    <button onclick="showPage('chatbot',this)">
-        <img src="script.js/icons/ai.png" class="nav-icon" alt="">
-        AI Chatbot
+    <button data-page="analytics" data-role="seller" onclick="showPage('analytics',this); closeNav()">
+        <img src="script.js/icons/analytics.png" class="nav-icon" alt=""> My Reports
     </button>
+
+    <button data-page="chatbot" onclick="showPage('chatbot',this); closeNav()">
+        <img src="script.js/icons/ai.png" class="nav-icon" alt=""> AI Chatbot
+    </button>
+
+    <button type="button" class="install-app-nav hidden" data-install-app>
+        📲 Install App
+    </button>
+
 </nav>
+
+
 
 
 <main>
@@ -214,10 +362,12 @@
     ====================================== -->
     <section id="home" class="page active">
 
-        <h2>Welcome, Fisherfolk!</h2>
-        <p>FishMarket Connect Dashboard</p>
+        <h2 id="welcomeTitle">Welcome!</h2>
+        <p data-role="seller">Your FishMarket Connect seller dashboard</p>
+        <p data-role="buyer">Find fresh fish from verified fisherfolk near you</p>
 
-        <div class="grid">
+        <!-- SELLER CARDS -->
+        <div class="grid" data-role="seller">
 
             <div class="stat-card clickable-card"
                  onclick="openHighestPrice()">
@@ -251,14 +401,105 @@
 
         </div>
 
+        <!-- BUYER CARDS -->
+        <div class="grid" data-role="buyer">
+
+            <div class="stat-card clickable-card" onclick="openMarket()">
+                <h4>Fresh Catch Available</h4>
+                <h2 id="listingCount">0</h2>
+                <small>Click to see all fish →</small>
+            </div>
+
+            <div class="stat-card clickable-card" onclick="openMarket()">
+                <h4>Verified Sellers</h4>
+                <h2 id="verifiedSellerCount">0</h2>
+                <small>Fisherfolk checked by admin</small>
+            </div>
+
+            <div class="stat-card clickable-card" onclick="openMarket()">
+                <h4>Best Price Today</h4>
+                <h2 id="bestListingPrice">₱0</h2>
+                <p id="bestListingFish">No listings yet</p>
+            </div>
+
+            <div class="stat-card clickable-card" onclick="openMap()">
+                <h4>Fish Markets</h4>
+                <h2>4</h2>
+                <small>Click to view market map →</small>
+            </div>
+
+        </div>
+
+        <div data-role="buyer">
+            <div class="section-row">
+                <h3>Latest Fresh Catch</h3>
+                <button type="button" class="btn-outline" onclick="openMarket()">See all →</button>
+            </div>
+            <div id="homeListings" class="listing-grid"></div>
+        </div>
+
         <h3>Nearby Markets</h3>
         <div id="homeMarkets"></div>
 
-        <h3>Featured Buyers</h3>
-        <div id="homeBuyers"></div>
+        <div data-role="seller">
+            <h3>Featured Buyers</h3>
+            <div id="homeBuyers"></div>
+        </div>
 
     </section>
  
+    <!-- =====================================
+         FRESH CATCH (BUYERS)
+    ====================================== -->
+    <section id="market" class="page" data-role="buyer">
+
+        <h2>Fresh Catch</h2>
+        <p>Fish posted by <strong>verified</strong> fisherfolk.</p>
+
+        <div class="market-toolbar">
+            <input type="search" id="marketSearch"
+                   placeholder="Search fish, seller or barangay...">
+
+            <select id="marketSpecies">
+                <option value="">All fish</option>
+                <option>Bangus</option>
+                <option>Tilapia</option>
+                <option>Galunggong</option>
+                <option>Lapu-lapu</option>
+                <option>Tambakol</option>
+                <option>Lumahan</option>
+                <option>Tulingan</option>
+                <option>Squid</option>
+            </select>
+
+            <select id="marketTown">
+                <option value="">All municipalities</option>
+                <option>Abra de Ilog</option>
+                <option>Calintaan</option>
+                <option>Looc</option>
+                <option>Lubang</option>
+                <option>Magsaysay</option>
+                <option>Mamburao</option>
+                <option>Paluan</option>
+                <option>Rizal</option>
+                <option>Sablayan</option>
+                <option>San Jose</option>
+                <option>Santa Cruz</option>
+                <option>Batangas City</option>
+                <option>Other</option>
+            </select>
+
+            <span id="marketCount" class="market-count">0 listings</span>
+        </div>
+
+        <div id="marketList" class="listing-grid"></div>
+
+        <p class="safety-tip">
+            💡 Tip: Meet the seller at a public fish market or port, and check the fish before paying.
+        </p>
+
+    </section>
+
 <section id="prices" class="page">
 
     <div class="fish-price-dashboard">
@@ -341,7 +582,7 @@
     <!-- =====================================
          CASAS / BUYERS
     ====================================== -->
-    <section id="buyers" class="page">
+    <section id="buyers" class="page" data-role="seller">
 
         <h2>Casas / Fish Buyers</h2>
         <p>Find potential fish buyers in Mamburao.</p>
@@ -360,7 +601,7 @@
     <section id="map" class="page">
 
         <h2>Fish Market Locations</h2>
-        <p>Find fish markets in different locations.</p>
+        <p>Find fish markets and fishing ports in different locations.</p>
 
         <select id="mapSelect" onchange="updateMap()">
 
@@ -399,14 +640,15 @@
     <!-- =====================================
          CATCH REPORT
     ====================================== -->
-    <section id="report" class="page">
+    <section id="report" class="page" data-role="seller">
 
-        <h2>Fish Catch Report</h2>
+        <h2>Sell / Report Your Catch</h2>
+        <p>Your catch will be shown to buyers on the Fresh Catch page until you mark it as sold.</p>
 
         <form id="catchForm">
 
             <label for="fisherName">Fisherfolk Name</label>
-            <input id="fisherName" required>
+            <input id="fisherName" readonly required>
 
             <label for="species">Fish Species</label>
             <select id="species" required>
@@ -444,6 +686,22 @@
             <label for="notes">Notes</label>
             <textarea id="notes"></textarea>
 
+            <label for="catchPhoto">Photo of Your Catch <small class="label-hint">(recommended)</small></label>
+            <div class="photo-picker">
+                <input type="file" id="catchPhoto" accept="image/*">
+
+                <label for="catchPhoto" class="photo-drop" id="photoDrop">
+                    <span class="photo-drop-icon">📷</span>
+                    <strong>Take or choose a photo</strong>
+                    <small>Buyers trust listings with a clear photo of the fish</small>
+                </label>
+
+                <div class="photo-preview hidden" id="photoPreview">
+                    <img id="photoPreviewImg" alt="Preview of your catch photo">
+                    <button type="button" id="photoRemove" class="photo-remove">✕ Remove photo</button>
+                </div>
+            </div>
+
             <button type="submit">Submit Report</button>
 
         </form>
@@ -457,7 +715,7 @@
     <!-- =====================================
          ANALYTICS
     ====================================== -->
-    <section id="analytics" class="page">
+    <section id="analytics" class="page" data-role="seller">
 
         <h2>Analytics</h2>
 
