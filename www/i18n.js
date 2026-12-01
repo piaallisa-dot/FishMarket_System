@@ -186,6 +186,16 @@
         /* Prices */
         "prices.title": "Presyo ng Isda",
         "prices.sub": "Reference na presyo kada kilo sa bawat palengke. Kumpirmahin pa rin ang presyo sa mismong palengke.",
+        "prices.searchPh": "Maghanap ng isda...",
+        "prices.allMarkets": "Lahat ng palengke",
+        "prices.fish": "Isda",
+        "prices.source": "Pinagmulan",
+        "prices.noPrice": "Wala pang presyo",
+        "prices.updated": "Na-update",
+        "prices.none": "Walang nakitang presyo ng isda.",
+        "prices.count": "{n} isda",
+        "prices.lastUpdated": "Huling update: {date}",
+        "prices.note": "Ang mga presyo ay reference mula sa DA Bantay Presyo, PSA at BFAR, at ina-update ng admin ng FishMarket Connect. Puwedeng mas mataas o mas mababa ang aktwal na presyo depende sa laki, kasariwaan at supply.",
 
         /* Buyers / map */
         "buyers.title": "Mga Casa / Mamimili ng Isda",

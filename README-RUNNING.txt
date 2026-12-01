@@ -43,8 +43,9 @@ PROJECT STRUCTURE
   and saved in Supabase Storage; deleting a report also deletes its photo.
 - Accounts and catch reports are stored in Supabase, so they are the same on
   every device. Passwords are stored only as scrypt hashes.
-- Fish price edits and buyer/casa availability are still saved in the admin's
-  browser (localStorage).
+- Fish prices are stored in Supabase (run supabase-prices.sql). The admin
+  updates them in Admin Portal > Fish Prices.
+- Buyer/casa availability is still saved in the admin's browser (localStorage).
 - Recommended script.js/.env lines:
     SESSION_SECRET=any-long-random-text   (keeps users logged in after restart)
     SUPABASE_SECRET_KEY=sb_secret_...     (optional, safer than the publishable key)

@@ -740,7 +740,7 @@ function openAuthenticatedApp(user) {
     // Always start on Home
     showPage("home", document.querySelector('#sideNav button[data-page="home"]'));
 
-    renderPrices();
+    loadPrices();
     renderBuyers();
     updateDashboard();
 
@@ -957,68 +957,36 @@ initializeAuthentication();
    FISH PRICE DATA
 ===================================== */
 
-const fishPrices = [
-    {fish:"Bangus", market:"Mamburao", price:220, status:"Regional reference"},
-    {fish:"Tilapia", market:"Mamburao", price:120, status:"Regional reference"},
-    {fish:"Galunggong", market:"Mamburao", price:215, status:"PSA provincial average"},
-    {fish:"Alumahan", market:"Mamburao", price:280, status:"BFAR reference"},
-    {fish:"Tambakol", market:"Mamburao", price:300, status:"Pending market price"},
-    {fish:"Tulingan", market:"Mamburao", price:220, status:"Pending market price"},
-    {fish:"Lapu-lapu", market:"Mamburao", price:520, status:"Pending market price"},
-    {fish:"Pusit", market:"Mamburao", price:200, status:"Pending market price"},
+// Fish prices per market, loaded from the server (Supabase "fish_prices").
+// The admin keeps these up to date in the Admin Portal.
+const fishPrices = [];
+const PRICE_MARKETS = ["Mamburao", "Sablayan", "San Jose", "Batangas"];
 
-    {fish:"Bangus", market:"Sablayan", price:220, status:"Regional reference"},
-    {fish:"Tilapia", market:"Sablayan", price:120, status:"Regional reference"},
-    {fish:"Galunggong", market:"Sablayan", price:215, status:"Provincial reference"},
-    {fish:"Alumahan", market:"Sablayan", price:280, status:"BFAR reference"},
-    {fish:"Tambakol", market:"Sablayan", price:300, status:"Pending market price"},
-    {fish:"Tulingan", market:"Sablayan", price:220, status:"Pending market price"},
-    {fish:"Lapu-lapu", market:"Sablayan", price:500, status:"Pending market price"},
-    {fish:"Pusit", market:"Sablayan", price:200, status:"Pending market price"},
+// Only prices that have a value (some fish may not have a price yet)
+function pricedFish() {
+    return fishPrices.filter(item => Number(item.price) > 0);
+}
 
-    {fish:"Bangus", market:"San Jose", price:220, status:"Regional reference"},
-    {fish:"Tilapia", market:"San Jose", price:120, status:"Regional reference"},
-    {fish:"Galunggong", market:"San Jose", price:215, status:"Provincial reference"},
-    {fish:"Alumahan", market:"San Jose", price:280, status:"BFAR reference"},
-    {fish:"Tambakol", market:"San Jose", price:300, status:"Regional reference - verify locally"},
-    {fish:"Tulingan", market:"San Jose", price:200, status:"Estimated - verify locally"},
-    {fish:"Lapu-lapu", market:"San Jose", price:500, status:"Reference price - verify locally"},
-    {fish:"Pusit", market:"San Jose", price:180, status:"Historical local reference - verify current price"},
+async function loadPrices() {
+    try {
+        const rows = await apiRequest("/api/prices");
 
-    {fish:"Bangus", market:"Batangas", price:240, status:"DA regional reference"},
-    {fish:"Tilapia", market:"Batangas", price:160, status:"DA regional reference"},
-    {fish:"Galunggong", market:"Batangas", price:255, status:"PSA Batangas reference"},
-    {fish:"Alumahan", market:"Batangas", price:280, status:"BFAR reference"},
-    {fish:"Tambakol", market:"Batangas", price:340, status:"Public market comparison"},
-    {fish:"Tulingan", market:"Batangas", price:190, status:"Public market comparison"},
-    {fish:"Lapu-lapu", market:"Batangas", price:500, status:"Public market comparison"},
-    {fish:"Pusit", market:"Batangas", price:250, status:"Public market comparison"}
-];
+        if (Array.isArray(rows)) {
+            fishPrices.splice(0, fishPrices.length, ...rows);
+        }
+    } catch (error) {
+        console.warn("Could not load fish prices:", error.message);
+    }
+
+    renderPrices();
+    updateDashboard();
+}
 
 
 /* =====================================
    BUYERS
 ===================================== */
 
-
-// Load administrator-managed price overrides shared through localStorage.
-try {
-    const adminPriceOverrides = JSON.parse(
-        localStorage.getItem("fishMarketPriceOverrides") || "{}"
-    );
-
-    fishPrices.forEach(item => {
-        const key = `${item.fish}::${item.market}`;
-        const override = adminPriceOverrides[key];
-
-        if (override && Number(override.price) > 0) {
-            item.price = Number(override.price);
-            item.status = override.status || "Admin updated";
-        }
-    });
-} catch (error) {
-    console.warn("Could not load administrator price overrides.", error);
-}
 
 const buyers = [
     {
@@ -2318,126 +2286,63 @@ function renderAvailableBuyerMapList() {
 ===================================== */
 
 function renderPrices() {
-    const searchInput = document.getElementById("priceSearch");
-    const fishFilter = document.getElementById("fishFilter");
-    const marketFilter = document.getElementById("marketFilter");
     const priceList = document.getElementById("priceList");
+    const head = document.getElementById("priceTableHead");
 
-    if (!priceList) return;
+    if (!priceList || !head) return;
 
-    const search = searchInput
-        ? searchInput.value.trim().toLowerCase()
-        : "";
+    const search = (document.getElementById("priceSearch")?.value || "").trim().toLowerCase();
+    const market = document.getElementById("marketFilter")?.value || "all";
+    const markets = market === "all" ? PRICE_MARKETS : [market];
 
-    const fish = fishFilter
-        ? fishFilter.value
-        : "all";
+    // One row per fish, in the order of the fish list
+    const order = new Map(fishList.map((name, index) => [name, index]));
+    const names = [...new Set(fishPrices.map(item => item.fish))]
+        .sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999) || a.localeCompare(b))
+        .filter(name => name.toLowerCase().includes(search));
 
-    const market = marketFilter
-        ? marketFilter.value
-        : "all";
+    const find = (fish, place) => fishPrices.find(item => item.fish === fish && item.market === place);
 
-    /*
-       IMPORTANT:
-       Hindi na pinapalitan ang buong priceList.
-       Sa bawat location card lang ilalagay ang fish rows.
-    */
+    head.innerHTML = `<tr>
+        <th>${t("prices.fish", "Fish")}</th>
+        ${markets.map(place => `<th class="num">${escapeHTML(place)}</th>`).join("")}
+        <th class="source-col">${t("prices.source", "Source")}</th>
+    </tr>`;
 
-    const locationCards = priceList.querySelectorAll(
-        ".price-location-card"
-    );
+    const noPrice = `<span class="no-price">${t("prices.noPrice", "No price yet")}</span>`;
 
-    // Kung wala ang location-card HTML, huwag sirain ang existing layout.
-    if (!locationCards.length) {
-        console.warn(
-            "Location cards were not found. Check the price dashboard HTML."
-        );
-        return;
-    }
+    priceList.innerHTML = names.length
+        ? names.map(fish => {
+            const cells = markets.map(place => find(fish, place));
+            const main = cells.find(Boolean) || {};
+            const dates = cells.map(c => c?.updatedAt).filter(Boolean).sort();
+            const updated = dates.length ? dates[dates.length - 1] : null;
 
-    let totalVisible = 0;
+            return `<tr>
+                <td class="fish-cell-name"><strong>${escapeHTML(fish)}</strong></td>
+                ${cells.map(cell => `<td class="num">${
+                    cell && Number(cell.price) > 0
+                        ? `<b>₱${Number(cell.price).toLocaleString("en-PH")}</b><small>/kg</small>`
+                        : noPrice
+                }</td>`).join("")}
+                <td class="source-col"><small>${escapeHTML(main.status || "")}${
+                    updated ? `<br><span class="updated">${t("prices.updated", "Updated")} ${escapeHTML(new Date(updated).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }))}</span>` : ""
+                }</small></td>
+            </tr>`;
+        }).join("")
+        : `<tr><td colspan="${markets.length + 2}" class="empty-row">${t("prices.none", "No fish prices found.")}</td></tr>`;
 
-    locationCards.forEach(card => {
-        const location = card.dataset.location;
+    const count = document.getElementById("priceResultCount");
+    if (count) count.textContent = t("prices.count", "{n} fish", { n: names.length });
 
-        const fishContainer = card.querySelector(
-            ".location-fish-list"
-        );
-
-        if (!fishContainer) return;
-
-        const filteredFish = fishPrices.filter(item => {
-            const matchesLocation = item.market === location;
-
-            const matchesSearch =
-                item.fish.toLowerCase().includes(search) ||
-                item.market.toLowerCase().includes(search);
-
-            const matchesFish =
-                fish === "all" || item.fish === fish;
-
-            const matchesMarket =
-                market === "all" || item.market === market;
-
-            return (
-                matchesLocation &&
-                matchesSearch &&
-                matchesFish &&
-                matchesMarket
-            );
-        });
-
-        totalVisible += filteredFish.length;
-
-        fishContainer.innerHTML = filteredFish.length
-            ? filteredFish.map(item => `
-                <div class="location-fish-row">
-
-                    <div class="location-fish-info">
-                        <h4 class="fish-name">
-                            ${escapeHTML(item.fish)}
-                        </h4>
-
-                        <small class="fish-status">
-                            ${escapeHTML(item.status)}
-                        </small>
-                    </div>
-
-                    <div class="location-fish-price">
-                        ₱${Number(item.price).toLocaleString("en-PH")}/kg
-                    </div>
-
-                </div>
-            `).join("")
-            : `
-                <p class="no-fish-results">
-                    No fish prices found.
-                </p>
-            `;
-
-        // Itago ang location card kapag walang matching result.
-        card.style.display = filteredFish.length ? "" : "none";
-    });
-
-    // Update last updated text, kung mayroon sa HTML.
+    const latest = fishPrices.map(item => item.updatedAt).filter(Boolean).sort().pop();
     const lastUpdated = document.getElementById("lastUpdated");
-
     if (lastUpdated) {
-        lastUpdated.textContent =
-            "Last updated: " +
-            new Date().toLocaleString("en-PH", {
-                dateStyle:"medium",
-                timeStyle:"short"
-            });
-    }
-
-    // Optional result counter, kung mayroon sa HTML.
-    const priceResultCount =
-        document.getElementById("priceResultCount");
-
-    if (priceResultCount) {
-        priceResultCount.textContent =
-            totalVisible + " fish prices found";
+        lastUpdated.textContent = latest
+            ? t("prices.lastUpdated", "Last updated: {date}", {
+                date: new Date(latest).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })
+              })
+            : "";
     }
 }
 
@@ -2871,12 +2776,12 @@ function renderAnalytics() {
 ===================================== */
 
 function updateDashboard() {
-    if (fishPrices.length > 0) {
-        const highest = fishPrices.reduce(
+    if (pricedFish().length > 0) {
+        const highest = pricedFish().reduce(
             (a, b) => a.price > b.price ? a : b
         );
 
-        const lowest = fishPrices.reduce(
+        const lowest = pricedFish().reduce(
             (a, b) => a.price < b.price ? a : b
         );
 
@@ -2971,9 +2876,9 @@ function updateDashboard() {
 ===================================== */
 
 function openHighestPrice() {
-    if (!fishPrices.length) return;
+    if (!pricedFish().length) return;
 
-    const highest = fishPrices.reduce(
+    const highest = pricedFish().reduce(
         (a, b) => b.price > a.price ? b : a
     );
 
@@ -2994,9 +2899,9 @@ function openHighestPrice() {
 }
 
 function openLowestPrice() {
-    if (!fishPrices.length) return;
+    if (!pricedFish().length) return;
 
-    const lowest = fishPrices.reduce(
+    const lowest = pricedFish().reduce(
         (a, b) => b.price < a.price ? b : a
     );
 
@@ -3772,4 +3677,11 @@ function closeNav() {
 }
 
 loadFishList();
+loadPrices();
 checkAuthSession();
+
+// Fish price page: search and market filter
+["priceSearch", "marketFilter"].forEach(id => {
+    document.getElementById(id)?.addEventListener("input", renderPrices);
+    document.getElementById(id)?.addEventListener("change", renderPrices);
+});

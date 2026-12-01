@@ -1094,3 +1094,12 @@ button:disabled { opacity: 0.6; cursor: wait; }
 .verify-actions a {
     white-space: nowrap;
 }
+
+/* Admin price table */
+.price-input.wide {
+    min-width: 230px;
+}
+
+.muted {
+    color: var(--fm-muted);
+}

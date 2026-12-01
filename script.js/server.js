@@ -723,6 +723,180 @@ app.get("/api/fish", async (_req, res) => {
 });
 
 // ============================================
+// FISH PRICES (shared: admin edits, everyone sees)
+// ============================================
+
+// Starting reference prices (same as supabase-prices.sql), used if the table is missing
+const DEFAULT_PRICES = [
+    {"fish": "Bangus", "market": "Mamburao", "price": 230, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Bangus", "market": "Sablayan", "price": 230, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Bangus", "market": "San Jose", "price": 230, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Bangus", "market": "Batangas", "price": 230, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tilapia", "market": "Mamburao", "price": 162, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tilapia", "market": "Sablayan", "price": 162, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tilapia", "market": "San Jose", "price": 162, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tilapia", "market": "Batangas", "price": 162, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tambakol", "market": "Mamburao", "price": 268, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tambakol", "market": "Sablayan", "price": 268, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tambakol", "market": "San Jose", "price": 268, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tambakol", "market": "Batangas", "price": 268, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tulingan", "market": "Mamburao", "price": 186, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tulingan", "market": "Sablayan", "price": 186, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tulingan", "market": "San Jose", "price": 186, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tulingan", "market": "Batangas", "price": 186, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Galunggong", "market": "Mamburao", "price": 239, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Galunggong", "market": "Sablayan", "price": 239, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Galunggong", "market": "San Jose", "price": 239, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Galunggong", "market": "Batangas", "price": 220, "source": "PSA Batangas · Aug 2026"},
+    {"fish": "Alumahan", "market": "Mamburao", "price": 285, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Alumahan", "market": "Sablayan", "price": 285, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Alumahan", "market": "San Jose", "price": 285, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Alumahan", "market": "Batangas", "price": 285, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Lapu-lapu", "market": "Mamburao", "price": 500, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Lapu-lapu", "market": "Sablayan", "price": 500, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Lapu-lapu", "market": "San Jose", "price": 500, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Lapu-lapu", "market": "Batangas", "price": 500, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Dalagang-bukid", "market": "Mamburao", "price": 330, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Dalagang-bukid", "market": "Sablayan", "price": 330, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Dalagang-bukid", "market": "San Jose", "price": 330, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Dalagang-bukid", "market": "Batangas", "price": 330, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Dilis", "market": "Mamburao", "price": 200, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Dilis", "market": "Sablayan", "price": 200, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Dilis", "market": "San Jose", "price": 200, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Dilis", "market": "Batangas", "price": 200, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Talakitok", "market": "Mamburao", "price": 400, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Talakitok", "market": "Sablayan", "price": 400, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Talakitok", "market": "San Jose", "price": 400, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Talakitok", "market": "Batangas", "price": 400, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Bisugo", "market": "Mamburao", "price": 300, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Bisugo", "market": "Sablayan", "price": 300, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Bisugo", "market": "San Jose", "price": 300, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Bisugo", "market": "Batangas", "price": 300, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Tanigue", "market": "Mamburao", "price": 450, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Tanigue", "market": "Sablayan", "price": 450, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Tanigue", "market": "San Jose", "price": 450, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Tanigue", "market": "Batangas", "price": 450, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Tamban", "market": "Mamburao", "price": 134, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tamban", "market": "Sablayan", "price": 134, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tamban", "market": "San Jose", "price": 134, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Tamban", "market": "Batangas", "price": 134, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Hasa-hasa", "market": "Mamburao", "price": 200, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Hasa-hasa", "market": "Sablayan", "price": 200, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Hasa-hasa", "market": "San Jose", "price": 200, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Hasa-hasa", "market": "Batangas", "price": 200, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Matangbaka", "market": "Mamburao", "price": 280, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Matangbaka", "market": "Sablayan", "price": 280, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Matangbaka", "market": "San Jose", "price": 280, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Matangbaka", "market": "Batangas", "price": 280, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Bolador", "market": "Mamburao", "price": 200, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Bolador", "market": "Sablayan", "price": 200, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Bolador", "market": "San Jose", "price": 200, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Bolador", "market": "Batangas", "price": 200, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Salay-salay", "market": "Mamburao", "price": 280, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally) · same group as matangbaka"},
+    {"fish": "Salay-salay", "market": "Sablayan", "price": 280, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally) · same group as matangbaka"},
+    {"fish": "Salay-salay", "market": "San Jose", "price": 280, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally) · same group as matangbaka"},
+    {"fish": "Salay-salay", "market": "Batangas", "price": 280, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally) · same group as matangbaka"},
+    {"fish": "Espada", "market": "Mamburao", "price": null, "source": "No official price yet · admin to update"},
+    {"fish": "Espada", "market": "Sablayan", "price": null, "source": "No official price yet · admin to update"},
+    {"fish": "Espada", "market": "San Jose", "price": null, "source": "No official price yet · admin to update"},
+    {"fish": "Espada", "market": "Batangas", "price": null, "source": "No official price yet · admin to update"},
+    {"fish": "Bonito", "market": "Mamburao", "price": 186, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Bonito", "market": "Sablayan", "price": 186, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Bonito", "market": "San Jose", "price": 186, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Bonito", "market": "Batangas", "price": 186, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Saramulyete", "market": "Mamburao", "price": 355, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Saramulyete", "market": "Sablayan", "price": 355, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Saramulyete", "market": "San Jose", "price": 355, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Saramulyete", "market": "Batangas", "price": 355, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Tunsoy", "market": "Mamburao", "price": 134, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026 · same group as tamban"},
+    {"fish": "Tunsoy", "market": "Sablayan", "price": 134, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026 · same group as tamban"},
+    {"fish": "Tunsoy", "market": "San Jose", "price": 134, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026 · same group as tamban"},
+    {"fish": "Tunsoy", "market": "Batangas", "price": 134, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026 · same group as tamban"},
+    {"fish": "Pusit", "market": "Mamburao", "price": 351, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Pusit", "market": "Sablayan", "price": 351, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Pusit", "market": "San Jose", "price": 351, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Pusit", "market": "Batangas", "price": 351, "source": "DA Bantay Presyo · Luzon average, Oct–Nov 2026"},
+    {"fish": "Hito", "market": "Mamburao", "price": 220, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Hito", "market": "Sablayan", "price": 220, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Hito", "market": "San Jose", "price": 220, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Hito", "market": "Batangas", "price": 220, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Dalag", "market": "Mamburao", "price": 300, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Dalag", "market": "Sablayan", "price": 300, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Dalag", "market": "San Jose", "price": 300, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Dalag", "market": "Batangas", "price": 300, "source": "BFAR market report · Dec 2025–Jan 2026 (confirm locally)"},
+    {"fish": "Carp", "market": "Mamburao", "price": null, "source": "No official price yet · admin to update"},
+    {"fish": "Carp", "market": "Sablayan", "price": null, "source": "No official price yet · admin to update"},
+    {"fish": "Carp", "market": "San Jose", "price": null, "source": "No official price yet · admin to update"},
+    {"fish": "Carp", "market": "Batangas", "price": null, "source": "No official price yet · admin to update"},
+    {"fish": "Biya", "market": "Mamburao", "price": 300, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Biya", "market": "Sablayan", "price": 300, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Biya", "market": "San Jose", "price": 300, "source": "BFAR market report · 2025, older data (confirm locally)"},
+    {"fish": "Biya", "market": "Batangas", "price": 300, "source": "BFAR market report · 2025, older data (confirm locally)"}
+];
+
+const PRICE_MARKETS = ["Mamburao", "Sablayan", "San Jose", "Batangas"];
+
+function toAppPrice(row) {
+    return {
+        fish: row.fish,
+        market: row.market,
+        price: row.price === null || row.price === undefined ? null : Number(row.price),
+        status: row.source || "",
+        updatedAt: row.updated_at || null
+    };
+}
+
+// Everyone: fish prices per market
+app.get("/api/prices", async (_req, res) => {
+    const { data, error } = await supabase
+        .from("fish_prices")
+        .select("*");
+
+    if (error || !data?.length) {
+        if (error) console.warn("Price list fallback:", error.message);
+        return res.json(DEFAULT_PRICES.map(toAppPrice));
+    }
+
+    res.json(data.map(toAppPrice));
+});
+
+// Admin: change one price (or clear it with price = null)
+app.put("/api/admin/prices", requireAuth(["admin"]), async (req, res) => {
+    const fish = cleanText(req.body?.fish, 60);
+    const market = cleanText(req.body?.market, 60);
+    const raw = req.body?.price;
+    const price = raw === null || raw === "" ? null : Number(raw);
+
+    if (!fish || !PRICE_MARKETS.includes(market)) {
+        return res.status(400).json({ error: "Choose a fish and a market." });
+    }
+    if (price !== null && !(price > 0 && price < 100000)) {
+        return res.status(400).json({ error: "Enter a valid price greater than zero." });
+    }
+
+    const { data, error } = await supabase
+        .from("fish_prices")
+        .upsert({
+            fish,
+            market,
+            price,
+            source: cleanText(req.body?.source, 120) || "Updated by admin",
+            updated_at: new Date().toISOString()
+        }, { onConflict: "fish,market" })
+        .select()
+        .single();
+
+    if (error) {
+        console.error("Save price error:", error.message);
+        return res.status(500).json({
+            error: error.message + " (Did you run supabase-prices.sql in Supabase?)"
+        });
+    }
+
+    res.json(toAppPrice(data));
+});
+
+// ============================================
 // CATCH REPORTS AND FISH LISTINGS (SUPABASE)
 // ============================================
 

@@ -29,6 +29,13 @@ Ginagawa nito:
 - columns para sa forgot password
 
 
+DAGDAG (presyo ng isda): i-run din ang  supabase-prices.sql
+Gagawa ito ng fish_prices table na may presyo ng lahat ng 26 na isda
+sa Mamburao, Sablayan, San Jose at Batangas. Ang admin na ang
+mag-a-update nito sa Admin Portal > Fish Prices, at makikita agad ng
+lahat ng buyer at seller.
+
+
 -----------------------------------------------------
 STEP 2: I-COPY ANG MGA FILE
 -----------------------------------------------------

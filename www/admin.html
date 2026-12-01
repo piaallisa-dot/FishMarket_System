@@ -95,10 +95,10 @@
       </section>
 
       <section id="pricesPage" class="page hidden">
-        <div class="section-intro"><div><h2>Fish Price Management</h2><p>Update the price per kilogram shown in the user system.</p></div><span class="tag">Shared with User System</span></div>
+        <div class="section-intro"><div><h2>Fish Price Management</h2><p>Update the price per kilogram of all 26 fish in each market. Buyers and sellers see the change right away.</p></div><span class="tag">Saved online</span></div>
         <div class="toolbar"><input id="priceSearch" placeholder="Search fish or market..."><select id="priceMarket"><option value="">All markets</option><option>Mamburao</option><option>Sablayan</option><option>San Jose</option><option>Batangas</option></select></div>
-        <div class="panel"><div class="table-wrap"><table><thead><tr><th>Fish Species</th><th>Market</th><th>Current Price (₱/kg)</th><th>New Price (₱/kg)</th><th>Price Label</th><th>Action</th></tr></thead><tbody id="pricesTable"></tbody></table></div></div>
-        <p class="notice">Price edits are stored in this browser and automatically override the matching default price in the user system. Use the same browser and Live Server origin.</p>
+        <div class="panel"><div class="table-wrap"><table><thead><tr><th>Fish Species</th><th>Market</th><th>Current Price</th><th>New Price (₱/kg)</th><th>Source / Note</th><th>Updated</th><th>Action</th></tr></thead><tbody id="pricesTable"></tbody></table></div></div>
+        <p class="notice">Prices are saved in Supabase. Starting prices are references from DA Bantay Presyo (Oct–Nov 2026), PSA and BFAR market reports. Write where you checked the price in "Source / Note", e.g. "Mamburao Public Market, Dec 1". Leave the price empty if there is no price yet.</p>
       </section>
 
       <section id="buyersPage" class="page hidden">

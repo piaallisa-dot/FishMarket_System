@@ -125,7 +125,8 @@ async function api(path, options = {}) {
    DATA FROM SUPABASE: REPORTS AND ACCOUNTS
 ===================================================== */
 
-let reportsCache = [];   // oldest first (pages reverse it to show newest on top)
+let reportsCache = [];
+let pricesCache = [];   // oldest first (pages reverse it to show newest on top)
 let usersCache = [];
 let loadError = "";
 let verifyFilter = "pending";
@@ -136,7 +137,8 @@ const getSellers = () => usersCache.filter(user => user.role === "seller");
 
 async function loadData() {
   try {
-    const [reports, users] = await Promise.all([api("/api/reports"), api("/api/admin/users")]);
+    const [reports, users, prices] = await Promise.all([api("/api/reports"), api("/api/admin/users"), api("/api/prices")]);
+    pricesCache = Array.isArray(prices) ? prices : [];
     reportsCache = Array.isArray(reports) ? reports.slice().reverse() : [];
     usersCache = Array.isArray(users) ? users : [];
     loadError = "";
@@ -188,7 +190,7 @@ function goToPage(page) {
   const titles = {dashboard:"Admin Dashboard",verify:"Seller Verification",reports:"Catch Reports",prices:"Fish Price Management",buyers:"Buyers & Casas",users:"User Accounts"};
   $("pageTitle").textContent = titles[page] || "Admin Dashboard";
   renderCurrentPage();
-  if (["dashboard","verify","reports","users"].includes(page)) loadData();
+  if (["dashboard","verify","reports","users","prices"].includes(page)) loadData();
 }
 function refreshAll() {
   updateStats();
@@ -378,33 +380,38 @@ async function setSellerStatus(id, status){
    PRICES AND BUYERS (still stored in this browser)
 ===================================================== */
 
+const priceKey=(fish,market)=>`${fish}::${market}`;
 function renderPrices(){
   const search=($("priceSearch").value||"").toLowerCase();
   const market=$("priceMarket").value||"";
-  const overrides=getOverrides();
-  const filtered=prices.filter(item=>(item.fish+" "+item.market).toLowerCase().includes(search)&&(!market||item.market===market));
+  const filtered=pricesCache
+    .filter(item=>(item.fish+" "+item.market).toLowerCase().includes(search)&&(!market||item.market===market));
   $("pricesTable").innerHTML=filtered.map(item=>{
-    const key=`${item.fish}::${item.market}`;
-    const current=overrides[key]?.price ?? item.price;
-    const label=overrides[key]?.status || item.status || "Default reference";
+    const key=priceKey(item.fish,item.market);
+    const has=Number(item.price)>0;
     return `<tr>
       <td><strong>${esc(item.fish)}</strong></td><td>${esc(item.market)}</td>
-      <td>${money(current)}</td>
-      <td><input class="price-input" type="number" min="0.01" step="0.01" id="price-${esc(key)}" value="${Number(current)}"></td>
-      <td><input class="price-input" type="text" id="label-${esc(key)}" value="${esc(label)}" maxlength="60"></td>
+      <td>${has?money(item.price):`<span class="muted">No price yet</span>`}</td>
+      <td><input class="price-input" type="number" min="0.01" step="0.01" id="price-${esc(key)}" value="${has?Number(item.price):""}" placeholder="₱/kg"></td>
+      <td><input class="price-input wide" type="text" id="label-${esc(key)}" value="${esc(item.status||"")}" maxlength="120" placeholder="e.g. Mamburao market, checked today"></td>
+      <td><small class="muted">${item.updatedAt?shortDate(item.updatedAt):"—"}</small></td>
       <td><button class="action good" data-save-price="${esc(key)}">Save</button></td>
     </tr>`;
-  }).join("")||`<tr><td colspan="6" class="empty">No fish price records found.</td></tr>`;
+  }).join("")||`<tr><td colspan="7" class="empty">${esc(loadError||"No fish price records found.")}</td></tr>`;
 }
-function savePrice(key){
-  const priceInput=$("price-"+key), labelInput=$("label-"+key);
-  const price=Number(priceInput?.value);
-  if(!Number.isFinite(price)||price<=0){alert("Enter a valid price greater than zero.");return;}
-  const overrides=getOverrides();
-  overrides[key]={price,status:labelInput.value.trim()||"Admin updated",updatedAt:new Date().toISOString()};
-  localStorage.setItem(PRICE_OVERRIDE_KEY,JSON.stringify(overrides));
-  renderPrices();
-  alert("Fish price updated. The user system will show the new price when refreshed.");
+async function savePrice(key){
+  const [fish,market]=key.split("::");
+  const raw=$("price-"+key)?.value.trim();
+  const price=raw===""?null:Number(raw);
+  if(price!==null&&(!Number.isFinite(price)||price<=0)){alert("Enter a valid price greater than zero, or leave it empty for \"No price yet\".");return;}
+  const source=$("label-"+key)?.value.trim()||"Updated by admin";
+  try{
+    const saved=await api("/api/admin/prices",{method:"PUT",body:{fish,market,price,source}});
+    pricesCache=pricesCache.map(p=>p.fish===fish&&p.market===market?saved:p);
+    renderPrices();
+  }catch(error){
+    alert("Could not save the price.\n\n"+error.message);
+  }
 }
 function renderBuyers(){
   const buyers=getBuyers();

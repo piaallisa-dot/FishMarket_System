@@ -590,82 +590,43 @@
 
 <section id="prices" class="page">
 
-    <div class="fish-price-dashboard">
-
         <h2 data-i18n="prices.title">Fish Price Dashboard</h2>
         <p class="page-sub" data-i18n="prices.sub">Reference prices per kilo in each market. Always confirm the price at the market.</p>
 
-        <!-- Hidden filters: retained for JavaScript compatibility -->
-        <div hidden>
-            <input type="search" id="priceSearch" placeholder="Search fish">
-
-            <select id="fishFilter">
-                <option value="all">All Fish</option>
-                <option value="Bangus">Bangus</option>
-                <option value="Tilapia">Tilapia</option>
-                <option value="Galunggong">Galunggong</option>
-                <option value="Alumahan">Alumahan</option>
-                <option value="Tambakol">Tambakol</option>
-                <option value="Tulingan">Tulingan</option>
-                <option value="Lapu-lapu">Lapu-lapu</option>
-                <option value="Pusit">Pusit</option>
-            </select>
+        <div class="market-toolbar">
+            <input type="search" id="priceSearch"
+                   data-i18n-placeholder="prices.searchPh"
+                   placeholder="Search fish...">
 
             <select id="marketFilter">
-                <option value="all">All Locations</option>
+                <option value="all" data-i18n="prices.allMarkets">All markets</option>
                 <option value="Mamburao">Mamburao</option>
                 <option value="Sablayan">Sablayan</option>
                 <option value="San Jose">San Jose</option>
                 <option value="Batangas">Batangas</option>
             </select>
+
+            <span id="priceResultCount" class="market-count"></span>
         </div>
 
-        <!-- LOCATION CARDS -->
-        <div id="priceList" class="price-location-grid">
-
-            <div class="price-location-card mamburao-card"
-                 data-location="Mamburao">
-                <div class="location-header">
-                    <span>📍 Mamburao</span>
-                </div>
-                <div class="location-fish-list"></div>
+        <div class="price-table-card">
+            <div class="price-table-wrap">
+                <table class="price-table">
+                    <thead id="priceTableHead"></thead>
+                    <tbody id="priceList"></tbody>
+                </table>
             </div>
-
-            <div class="price-location-card sablayan-card"
-                 data-location="Sablayan">
-                <div class="location-header">
-                    <span>📍 Sablayan</span>
-                </div>
-                <div class="location-fish-list"></div>
-            </div>
-
-            <div class="price-location-card sanjose-card"
-                 data-location="San Jose">
-                <div class="location-header">
-                    <span>📍 San Jose</span>
-                </div>
-                <div class="location-fish-list"></div>
-            </div>
-
-            <div class="price-location-card batangas-card"
-                 data-location="Batangas">
-                <div class="location-header">
-                    <span>📍 Batangas</span>
-                </div>
-                <div class="location-fish-list"></div>
-            </div>
-
         </div>
 
-        <p id="lastUpdated" class="price-last-updated">
-            Illustrative preview using your existing sample prices.
+        <p id="lastUpdated" class="price-note"></p>
+        <p class="price-note" data-i18n="prices.note">
+            Prices are references from DA Bantay Presyo, PSA and BFAR market reports, and are updated by the FishMarket Connect admin. Actual market prices can be higher or lower depending on size, freshness and supply.
         </p>
 
-        <p id="priceResultCount" hidden></p>
+        <!-- kept for older code that reads it -->
+        <select id="fishFilter" hidden><option value="all">All</option></select>
 
-    </div>
-
-</section>
+    </section>
 
 
     <!-- =====================================
