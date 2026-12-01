@@ -5,6 +5,7 @@
 ===================================== */
 
 const AUTH_TOKEN_KEY = "fishMarketAuthToken";
+const THEME_KEY = "fishMarketTheme";
 
 const API_BASE_URL = (() => {
     const host = window.location.hostname;
@@ -22,6 +23,10 @@ const API_BASE_URL = (() => {
 })();
 
 let currentUser = null;
+
+// Translation helper (i18n.js). Falls back to the English text.
+const t = (key, english, vars) =>
+    window.FMI18N ? window.FMI18N.t(key, english, vars) : english;
 
 function getAuthToken() {
     return localStorage.getItem(AUTH_TOKEN_KEY) || "";
@@ -44,16 +49,19 @@ async function apiRequest(path, options = {}) {
             body: options.body !== undefined ? JSON.stringify(options.body) : undefined
         });
     } catch (error) {
-        throw new Error(
-            "Cannot reach the server. Make sure the backend is running (npm run dev)."
-        );
+        throw new Error(t(
+            "err.server",
+            "Cannot reach the server. Check your internet connection and try again."
+        ));
     }
 
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-        const error = new Error(data.error || `Server error (${response.status})`);
+        const message = data.error || `Server error (${response.status})`;
+        const error = new Error(t("srv." + message, message));
         error.status = response.status;
+        error.data = data;
         throw error;
     }
 
@@ -62,17 +70,158 @@ async function apiRequest(path, options = {}) {
 
 
 /* =====================================
+   SHARED LISTS (municipalities, fish, ID types)
+===================================== */
+
+const MUNICIPALITIES = [
+    "Abra de Ilog", "Calintaan", "Looc", "Lubang", "Magsaysay", "Mamburao",
+    "Paluan", "Rizal", "Sablayan", "San Jose", "Santa Cruz", "Batangas City", "Other"
+];
+
+const DEFAULT_FISH = [
+    "Bangus", "Tilapia", "Tambakol", "Tulingan", "Galunggong", "Alumahan",
+    "Lapu-lapu", "Dalagang-bukid", "Dilis", "Talakitok", "Bisugo", "Tanigue",
+    "Tamban", "Hasa-hasa", "Matangbaka", "Bolador", "Salay-salay", "Espada",
+    "Bonito", "Saramulyete", "Tunsoy", "Pusit", "Hito", "Dalag", "Carp", "Biya"
+];
+
+// value = what is saved; key = translation key
+const SELLER_ID_TYPES = [
+    ["FishR ID (BFAR Fisherfolk Registration)", "id.t.fishr"],
+    ["Municipal Agriculture Office Certification", "id.t.mao"],
+    ["Fisherfolk Association / Cooperative ID", "id.t.assoc"],
+    ["Barangay Certification as Fisherfolk", "id.t.brgy"],
+    ["BoatR / Fishing Boat Registration", "id.t.boatr"]
+];
+
+let fishList = DEFAULT_FISH.slice();
+
+// Fill a <select>, keeping its first "Choose…" option
+function fillSelect(select, items) {
+    const keep = select.value;
+    const first = select.querySelector("option[value='']");
+
+    select.innerHTML = "";
+    if (first) select.appendChild(first);
+
+    items.forEach(item => {
+        const [value, label] = Array.isArray(item) ? item : [item, item];
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        select.appendChild(option);
+    });
+
+    if (keep && [...select.options].some(o => o.value === keep)) select.value = keep;
+}
+
+function fillSharedSelects() {
+    document.querySelectorAll(".municipality-select").forEach(s => fillSelect(s, MUNICIPALITIES));
+    document.querySelectorAll(".fish-select").forEach(s => fillSelect(s, fishList));
+    document.querySelectorAll(".id-type-select").forEach(s =>
+        fillSelect(s, SELLER_ID_TYPES.map(([value, key]) => [value, t(key, value)]))
+    );
+}
+
+async function loadFishList() {
+    try {
+        const list = await apiRequest("/api/fish");
+        if (Array.isArray(list) && list.length) fishList = list;
+    } catch (error) {
+        console.warn("Using built-in fish list:", error.message);
+    }
+    fillSharedSelects();
+}
+
+
+/* =====================================
+   PICTURES (resize in the browser before upload)
+===================================== */
+
+function resizeImageFile(file, maxSize = 1280, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+
+        img.onload = () => {
+            const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+            const canvas = document.createElement("canvas");
+
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            URL.revokeObjectURL(url);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error(t("err.pictureOpen", "This picture could not be opened. Please use a JPG or PNG photo.")));
+        };
+
+        img.src = url;
+    });
+}
+
+// Valid ID pictures (registration and pending screen)
+const idPhotos = {};
+
+function clearIdPhoto(inputId) {
+    delete idPhotos[inputId];
+    const input = document.getElementById(inputId);
+    if (input) input.value = "";
+    document.querySelector(`[data-id-preview="${inputId}"]`)?.classList.add("hidden");
+    document.querySelector(`[data-id-drop="${inputId}"]`)?.classList.remove("hidden");
+}
+
+document.querySelectorAll(".id-file-input").forEach(input => {
+    input.addEventListener("change", async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+
+        if (!file.type.startsWith("image/")) {
+            alert(t("err.chooseImage", "Please choose a picture file."));
+            clearIdPhoto(input.id);
+            return;
+        }
+
+        try {
+            // Bigger size so the admin can read the ID clearly
+            idPhotos[input.id] = await resizeImageFile(file, 1600, 0.85);
+
+            const preview = document.querySelector(`[data-id-preview="${input.id}"]`);
+            preview.querySelector("img").src = idPhotos[input.id];
+            preview.classList.remove("hidden");
+            document.querySelector(`[data-id-drop="${input.id}"]`)?.classList.add("hidden");
+        } catch (error) {
+            alert(error.message);
+            clearIdPhoto(input.id);
+        }
+    });
+});
+
+document.querySelectorAll("[data-id-clear]").forEach(button => {
+    button.addEventListener("click", () => {
+        const inputId = button.dataset.idClear;
+        clearIdPhoto(inputId);
+        document.getElementById(inputId)?.click();
+    });
+});
+
+
+/* =====================================
    AUTHENTICATION SCREENS
 ===================================== */
 
 function clearAuthErrors() {
-    document.querySelectorAll(".auth-error").forEach(error => {
-        error.textContent = "";
+    document.querySelectorAll(".auth-error, .auth-info").forEach(el => {
+        el.textContent = "";
     });
 }
 
 function showAuthPanel(panelId) {
-    ["loginPanel", "registerPanel", "pendingPanel"].forEach(id => {
+    ["loginPanel", "registerPanel", "forgotPanel", "pendingPanel"].forEach(id => {
         document.getElementById(id)?.classList.toggle("hidden", id !== panelId);
     });
 
@@ -106,7 +255,7 @@ function togglePassword(inputId, button) {
     const show = input.type === "password";
     input.type = show ? "text" : "password";
 
-    if (button) button.textContent = show ? "Hide" : "Show";
+    if (button) button.textContent = show ? t("common.hide", "Hide") : t("common.show", "Show");
 }
 
 
@@ -138,8 +287,8 @@ function applyRegisterRole() {
     const stepTitle = document.getElementById("registerDetailsTitle");
     if (stepTitle) {
         stepTitle.textContent = role === "seller"
-            ? "Seller Verification Details"
-            : "Your Details";
+            ? t("reg.sellerDetails", "Seller Verification Details")
+            : t("reg.details", "Your Details");
     }
 }
 
@@ -164,7 +313,7 @@ function updateRegisterProgress(index) {
 }
 
 function validateRegisterStep(step) {
-    const fields = step.querySelectorAll("input, select");
+    const fields = step.querySelectorAll("input:not([type=file]), select");
 
     for (const field of fields) {
         if (field.closest(".hidden")) continue;
@@ -187,7 +336,7 @@ function nextRegisterStep() {
     clearAuthErrors();
 
     if (currentIndex === 0 && !getSelectedRole()) {
-        showRegisterError("Please choose Buyer or Seller.");
+        showRegisterError(t("err.chooseRole", "Please choose Buyer or Seller."));
         return;
     }
 
@@ -196,15 +345,15 @@ function nextRegisterStep() {
     if (currentIndex === 1) {
         const username = document.getElementById("registerUsername").value.trim();
         const password = document.getElementById("registerPassword").value;
-        const confirm = document.getElementById("confirmPassword").value;
+        const confirmValue = document.getElementById("confirmPassword").value;
 
         if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
-            showRegisterError("Username can only contain letters, numbers, and underscores.");
+            showRegisterError(t("err.username", "Username can only contain letters, numbers, and underscores."));
             return;
         }
 
-        if (password !== confirm) {
-            showRegisterError("Passwords do not match.");
+        if (password !== confirmValue) {
+            showRegisterError(t("err.passwordMatch", "Passwords do not match."));
             return;
         }
     }
@@ -244,6 +393,11 @@ async function registerAccount(event) {
     const value = id => document.getElementById(id)?.value.trim() || "";
     const role = getSelectedRole();
 
+    if (role === "seller" && !idPhotos.registerIdPhoto) {
+        showRegisterError(t("err.needId", "Please upload a photo of your valid fisherfolk ID."));
+        return;
+    }
+
     const payload = {
         role,
         username: value("registerUsername"),
@@ -257,6 +411,8 @@ async function registerAccount(event) {
         fishrNumber: value("registerFishr"),
         boatName: value("registerBoat"),
         association: value("registerAssociation"),
+        idType: role === "seller" ? value("registerIdType") : undefined,
+        idPhoto: role === "seller" ? idPhotos.registerIdPhoto : undefined,
         certify: Boolean(document.getElementById("registerCertify")?.checked)
     };
 
@@ -271,6 +427,7 @@ async function registerAccount(event) {
 
         localStorage.setItem(AUTH_TOKEN_KEY, result.token);
         document.getElementById("registerForm")?.reset();
+        clearIdPhoto("registerIdPhoto");
 
         enterApp(result.user);
     } catch (error) {
@@ -279,6 +436,106 @@ async function registerAccount(event) {
         if (submitButton) submitButton.disabled = false;
     }
 }
+
+
+/* =====================================
+   FORGOT PASSWORD
+===================================== */
+
+let resetLogin = "";
+
+function showForgot() {
+    showAuthPanel("forgotPanel");
+
+    document.getElementById("forgotRequestForm")?.classList.remove("hidden");
+    document.getElementById("forgotResetForm")?.classList.add("hidden");
+
+    const loginValue = document.getElementById("loginUsername")?.value.trim();
+    if (loginValue) document.getElementById("forgotLogin").value = loginValue;
+
+    const subtitle = document.getElementById("forgotSubtitle");
+    if (subtitle) {
+        subtitle.textContent = t(
+            "forgot.sub1",
+            "Enter your username or email. We will send a 6-digit code to your email."
+        );
+    }
+}
+
+async function requestResetCode(login, button) {
+    clearAuthErrors();
+    if (button) button.disabled = true;
+
+    try {
+        const result = await apiRequest("/api/auth/forgot-password", {
+            method: "POST",
+            body: { login }
+        });
+
+        resetLogin = login;
+
+        document.getElementById("forgotRequestForm")?.classList.add("hidden");
+        document.getElementById("forgotResetForm")?.classList.remove("hidden");
+
+        document.getElementById("forgotSubtitle").textContent = t(
+            "forgot.sub2",
+            "Enter the 6-digit code from your email and choose a new password."
+        );
+        document.getElementById("forgotInfo").textContent = t("forgot.sent", result.message);
+        document.getElementById("resetCode")?.focus();
+    } catch (error) {
+        document.getElementById("forgotError").textContent =
+            error.status === 503
+                ? t("forgot.noEmail", error.message)
+                : error.message;
+    } finally {
+        if (button) button.disabled = false;
+    }
+}
+
+function resendResetCode() {
+    if (resetLogin) requestResetCode(resetLogin);
+}
+
+document.getElementById("forgotRequestForm")?.addEventListener("submit", event => {
+    event.preventDefault();
+    const login = document.getElementById("forgotLogin").value.trim();
+    if (login) requestResetCode(login, event.submitter);
+});
+
+document.getElementById("forgotResetForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    clearAuthErrors();
+
+    const code = document.getElementById("resetCode").value.trim();
+    const password = document.getElementById("resetPassword").value;
+    const confirmValue = document.getElementById("resetConfirm").value;
+
+    if (password !== confirmValue) {
+        document.getElementById("forgotError").textContent = t("err.passwordMatch", "Passwords do not match.");
+        return;
+    }
+
+    const button = event.submitter;
+    if (button) button.disabled = true;
+
+    try {
+        const result = await apiRequest("/api/auth/reset-password", {
+            method: "POST",
+            body: { login: resetLogin, code, newPassword: password }
+        });
+
+        localStorage.setItem(AUTH_TOKEN_KEY, result.token);
+        event.target.reset();
+
+        alert(t("forgot.done", "Your password has been changed. You are now logged in."));
+        enterApp(result.user);
+    } catch (error) {
+        document.getElementById("forgotError").textContent = error.message;
+    } finally {
+        if (button) button.disabled = false;
+    }
+});
 
 
 /* =====================================
@@ -293,7 +550,7 @@ async function loginAccount(event) {
     const password = document.getElementById("loginPassword")?.value;
 
     if (!username || !password) {
-        showLoginError("Please enter your username/email and password.");
+        showLoginError(t("err.loginEmpty", "Please enter your username/email and password."));
         return;
     }
 
@@ -311,7 +568,7 @@ async function loginAccount(event) {
 
         enterApp(result.user);
     } catch (error) {
-        showLoginError(error.message);
+        showLoginError(error.status === 401 ? t("err.loginWrong", error.message) : error.message);
     } finally {
         if (submitButton) submitButton.disabled = false;
     }
@@ -337,34 +594,83 @@ function showPendingScreen(user) {
     showAuthPanel("pendingPanel");
 
     const rejected = user.status === "rejected";
+    const needsId = !user.has_valid_id || rejected;
 
     document.getElementById("pendingPanel")?.classList.toggle("is-rejected", rejected);
-
     document.getElementById("pendingIcon").textContent = rejected ? "✕" : "⏳";
 
     document.getElementById("pendingTitle").textContent = rejected
-        ? "Verification Not Approved"
-        : "Waiting for Verification";
+        ? t("pending.rejectedTitle", "Verification Not Approved")
+        : t("pending.title", "Waiting for Verification");
 
     document.getElementById("pendingMessage").textContent = rejected
-        ? "The administrator could not verify your seller account."
-        : "Thank you for registering! The administrator is checking your details. " +
-          "You can sell your catch once your account is approved.";
+        ? t("pending.rejectedMsg", "The administrator could not verify your seller account. You can send a new valid ID below.")
+        : !user.has_valid_id
+            ? t("pending.needIdMsg", "Please upload your valid fisherfolk ID. The administrator cannot approve your account without it.")
+            : t("pending.msg", "Thank you for registering! The administrator is checking your details and ID. You can sell your catch once your account is approved.");
 
     const rows = [
-        ["Name", user.full_name],
-        ["Mobile", user.phone],
-        ["Location", [user.barangay, user.municipality].filter(Boolean).join(", ")],
-        ["FishR No.", user.fishr_number],
-        ["Status", rejected ? "Not approved" : "Pending review"]
+        [t("pending.name", "Name"), user.full_name],
+        [t("pending.mobile", "Mobile"), user.phone],
+        [t("pending.location", "Location"), [user.barangay, user.municipality].filter(Boolean).join(", ")],
+        [t("pending.fishr", "FishR No."), user.fishr_number],
+        [t("pending.validId", "Valid ID"), user.has_valid_id
+            ? `✔ ${t(SELLER_ID_TYPES.find(([v]) => v === user.id_type)?.[1] || "", user.id_type || "")}`
+            : t("pending.noId", "Not uploaded yet")],
+        [t("pending.status", "Status"), rejected
+            ? t("pending.statusRejected", "Not approved")
+            : t("pending.statusPending", "Pending review")]
     ];
 
-    if (rejected && user.admin_note) rows.push(["Reason", user.admin_note]);
+    if (rejected && user.admin_note) rows.push([t("pending.reason", "Reason"), user.admin_note]);
 
     document.getElementById("pendingDetails").innerHTML = rows.map(([label, value]) => `
         <div><span>${escapeHTML(label)}</span><strong>${escapeHTML(value || "—")}</strong></div>
     `).join("");
+
+    const idForm = document.getElementById("pendingIdForm");
+    idForm?.classList.toggle("hidden", !needsId);
+
+    document.getElementById("pendingIdTitle").textContent = rejected
+        ? t("id.resendTitle", "Send a new valid ID")
+        : t("id.needTitle", "Upload your valid fisherfolk ID");
 }
+
+document.getElementById("pendingIdForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const idType = document.getElementById("pendingIdType").value;
+
+    if (!idType) {
+        document.getElementById("pendingIdType").reportValidity();
+        return;
+    }
+
+    if (!idPhotos.pendingIdPhoto) {
+        alert(t("err.needId", "Please upload a photo of your valid fisherfolk ID."));
+        return;
+    }
+
+    const button = event.submitter;
+    if (button) button.disabled = true;
+
+    try {
+        const { user } = await apiRequest("/api/auth/seller-id", {
+            method: "POST",
+            body: { idType, idPhoto: idPhotos.pendingIdPhoto }
+        });
+
+        clearIdPhoto("pendingIdPhoto");
+        event.target.reset();
+
+        alert(t("id.sent", "Your ID was sent. Please wait for the administrator to check it."));
+        enterApp(user);
+    } catch (error) {
+        alert(error.message);
+    } finally {
+        if (button) button.disabled = false;
+    }
+});
 
 async function checkSellerStatus(button) {
     if (button) button.disabled = true;
@@ -373,7 +679,7 @@ async function checkSellerStatus(button) {
         const { user } = await apiRequest("/api/auth/me");
 
         if (user.status === "approved") {
-            alert("Your seller account is now verified! Welcome to FishMarket Connect.");
+            alert(t("pending.approved", "Your seller account is now verified! Welcome to FishMarket Connect."));
         }
 
         enterApp(user);
@@ -382,6 +688,12 @@ async function checkSellerStatus(button) {
     } finally {
         if (button) button.disabled = false;
     }
+}
+
+function roleLabel(user) {
+    return user.role === "buyer"
+        ? t("role.buyer", "Buyer")
+        : t("role.seller", "✔ Verified Seller");
 }
 
 function applyRoleToPage(user) {
@@ -393,22 +705,30 @@ function applyRoleToPage(user) {
 
     const welcome = document.getElementById("welcomeTitle");
     if (welcome) {
-        welcome.textContent = role === "buyer"
-            ? `Welcome, ${firstName || "Buyer"}!`
-            : `Welcome, ${firstName || "Fisherfolk"}!`;
+        welcome.textContent = t("home.welcome", "Welcome, {name}!", {
+            name: firstName || (role === "buyer" ? t("role.buyerPlain", "Buyer") : t("role.fisherfolk", "Fisherfolk"))
+        });
     }
 
     const name = document.getElementById("userDisplayName");
     if (name) name.textContent = user.full_name || user.username;
 
+    const avatar = document.getElementById("userAvatar");
+    if (avatar) avatar.textContent = (user.full_name || user.username || "?").charAt(0).toUpperCase();
+
     const badge = document.getElementById("userRoleBadge");
     if (badge) {
-        badge.textContent = role === "buyer" ? "Buyer" : "✔ Verified Seller";
+        badge.textContent = roleLabel(user);
         badge.className = `role-badge ${role}`;
     }
 
     const fisherName = document.getElementById("fisherName");
     if (fisherName) fisherName.value = user.full_name || "";
+
+    const contact = document.getElementById("contactPhone");
+    if (contact && !contact.value) contact.value = user.phone || "";
+
+    renderSettings();
 }
 
 function openAuthenticatedApp(user) {
@@ -432,7 +752,7 @@ function openAuthenticatedApp(user) {
 }
 
 function logout(skipConfirm) {
-    if (!skipConfirm && !confirm("Are you sure you want to logout?")) {
+    if (!skipConfirm && !confirm(t("settings.logoutConfirm", "Are you sure you want to log out?"))) {
         return;
     }
 
@@ -446,6 +766,7 @@ function logout(skipConfirm) {
     document.getElementById("authScreen")?.classList.remove("hidden");
 
     document.getElementById("loginForm")?.reset();
+    document.getElementById("contactPhone") && (document.getElementById("contactPhone").value = "");
 
     showLogin();
 }
@@ -471,6 +792,148 @@ async function checkAuthSession() {
     }
 }
 
+
+/* =====================================
+   SETTINGS: ACCOUNT, THEME, LANGUAGE, PASSWORD
+===================================== */
+
+function openSettings() {
+    showPage("settings", document.querySelector('#sideNav button[data-page="settings"]'));
+}
+
+function renderSettings() {
+    const user = currentUser;
+    if (!user) return;
+
+    const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    };
+
+    setText("settingsAvatar", (user.full_name || user.username || "?").charAt(0).toUpperCase());
+    setText("settingsName", user.full_name || user.username);
+
+    const role = document.getElementById("settingsRole");
+    if (role) {
+        role.textContent = roleLabel(user);
+        role.className = `role-badge ${user.role}`;
+    }
+
+    const rows = [
+        [t("settings.username", "Username"), "@" + user.username],
+        [t("reg.email", "Email Address"), user.email],
+        [t("reg.mobile", "Mobile Number"), user.phone],
+        [t("pending.location", "Location"), [user.barangay, user.municipality].filter(Boolean).join(", ")]
+    ];
+
+    if (user.role === "buyer" && user.business_name) {
+        rows.push([t("reg.business", "Store / Business Name"), user.business_name]);
+    }
+
+    if (user.role === "seller") {
+        rows.push([t("pending.fishr", "FishR No."), user.fishr_number]);
+        if (user.boat_name) rows.push([t("reg.boat", "Boat Name"), user.boat_name]);
+        rows.push([t("pending.validId", "Valid ID"), user.has_valid_id
+            ? "✔ " + t(SELLER_ID_TYPES.find(([v]) => v === user.id_type)?.[1] || "", user.id_type || "")
+            : t("pending.noId", "Not uploaded yet")]);
+    }
+
+    const list = document.getElementById("settingsDetails");
+    if (list) {
+        list.innerHTML = rows.map(([label, value]) =>
+            `<dt>${escapeHTML(label)}</dt><dd>${escapeHTML(value || "—")}</dd>`
+        ).join("");
+    }
+}
+
+function getTheme() {
+    return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function setTheme(theme) {
+    const value = theme === "dark" ? "dark" : "light";
+
+    document.documentElement.dataset.theme = value;
+    try { localStorage.setItem(THEME_KEY, value); } catch (e) {}
+
+    document.querySelectorAll("[data-set-theme]").forEach(button => {
+        button.classList.toggle("active", button.dataset.setTheme === value);
+        button.setAttribute("aria-pressed", button.dataset.setTheme === value);
+    });
+
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = value === "dark" ? "#0f1b26" : "#079bd5";
+}
+
+document.querySelectorAll("[data-set-theme]").forEach(button => {
+    button.addEventListener("click", () => setTheme(button.dataset.setTheme));
+});
+
+// Called by i18n.js after the language changes
+function refreshTranslatedContent() {
+    fillSharedSelects();
+    applyRegisterRole();
+
+    if (currentUser) {
+        if (document.getElementById("pendingPanel") && !document.getElementById("pendingPanel").classList.contains("hidden")) {
+            showPendingScreen(currentUser);
+        } else {
+            applyRoleToPage(currentUser);
+        }
+    }
+
+    if (typeof renderMarket === "function") {
+        renderMarket();
+        renderHomeListings();
+        renderReports();
+    }
+
+    updateTopbarTitle();
+}
+
+document.getElementById("changePasswordForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const message = document.getElementById("passwordMessage");
+    const current = document.getElementById("currentPassword").value;
+    const next = document.getElementById("newPassword").value;
+    const confirmValue = document.getElementById("newPasswordConfirm").value;
+
+    message.className = "settings-message";
+
+    if (next !== confirmValue) {
+        message.textContent = t("err.passwordMatch", "Passwords do not match.");
+        message.classList.add("error");
+        return;
+    }
+
+    const button = event.submitter;
+    if (button) button.disabled = true;
+
+    try {
+        await apiRequest("/api/auth/change-password", {
+            method: "POST",
+            body: { currentPassword: current, newPassword: next }
+        });
+
+        event.target.reset();
+        message.textContent = t("settings.passwordSaved", "Your password has been changed.");
+        message.classList.add("success");
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add("error");
+    } finally {
+        if (button) button.disabled = false;
+    }
+});
+
+function updateTopbarTitle() {
+    const active = document.querySelector("#sideNav button.active [data-i18n]");
+    const title = document.getElementById("topbarTitle");
+    if (title) title.textContent = active ? active.textContent.trim() : "FishMarket Connect";
+}
+
+
 function initializeAuthentication() {
     document.getElementById("loginForm")?.addEventListener("submit", loginAccount);
     document.getElementById("registerForm")?.addEventListener("submit", registerAccount);
@@ -482,6 +945,8 @@ function initializeAuthentication() {
         });
     });
 
+    setTheme(getTheme());
+    fillSharedSelects();
     applyRegisterRole();
 }
 
@@ -496,38 +961,38 @@ const fishPrices = [
     {fish:"Bangus", market:"Mamburao", price:220, status:"Regional reference"},
     {fish:"Tilapia", market:"Mamburao", price:120, status:"Regional reference"},
     {fish:"Galunggong", market:"Mamburao", price:215, status:"PSA provincial average"},
-    {fish:"Lumahan", market:"Mamburao", price:280, status:"BFAR reference"},
+    {fish:"Alumahan", market:"Mamburao", price:280, status:"BFAR reference"},
     {fish:"Tambakol", market:"Mamburao", price:300, status:"Pending market price"},
     {fish:"Tulingan", market:"Mamburao", price:220, status:"Pending market price"},
     {fish:"Lapu-lapu", market:"Mamburao", price:520, status:"Pending market price"},
-    {fish:"Squid", market:"Mamburao", price:200, status:"Pending market price"},
+    {fish:"Pusit", market:"Mamburao", price:200, status:"Pending market price"},
 
     {fish:"Bangus", market:"Sablayan", price:220, status:"Regional reference"},
     {fish:"Tilapia", market:"Sablayan", price:120, status:"Regional reference"},
     {fish:"Galunggong", market:"Sablayan", price:215, status:"Provincial reference"},
-    {fish:"Lumahan", market:"Sablayan", price:280, status:"BFAR reference"},
+    {fish:"Alumahan", market:"Sablayan", price:280, status:"BFAR reference"},
     {fish:"Tambakol", market:"Sablayan", price:300, status:"Pending market price"},
     {fish:"Tulingan", market:"Sablayan", price:220, status:"Pending market price"},
     {fish:"Lapu-lapu", market:"Sablayan", price:500, status:"Pending market price"},
-    {fish:"Squid", market:"Sablayan", price:200, status:"Pending market price"},
+    {fish:"Pusit", market:"Sablayan", price:200, status:"Pending market price"},
 
     {fish:"Bangus", market:"San Jose", price:220, status:"Regional reference"},
     {fish:"Tilapia", market:"San Jose", price:120, status:"Regional reference"},
     {fish:"Galunggong", market:"San Jose", price:215, status:"Provincial reference"},
-    {fish:"Lumahan", market:"San Jose", price:280, status:"BFAR reference"},
+    {fish:"Alumahan", market:"San Jose", price:280, status:"BFAR reference"},
     {fish:"Tambakol", market:"San Jose", price:300, status:"Regional reference - verify locally"},
     {fish:"Tulingan", market:"San Jose", price:200, status:"Estimated - verify locally"},
     {fish:"Lapu-lapu", market:"San Jose", price:500, status:"Reference price - verify locally"},
-    {fish:"Squid", market:"San Jose", price:180, status:"Historical local reference - verify current price"},
+    {fish:"Pusit", market:"San Jose", price:180, status:"Historical local reference - verify current price"},
 
     {fish:"Bangus", market:"Batangas", price:240, status:"DA regional reference"},
     {fish:"Tilapia", market:"Batangas", price:160, status:"DA regional reference"},
     {fish:"Galunggong", market:"Batangas", price:255, status:"PSA Batangas reference"},
-    {fish:"Lumahan", market:"Batangas", price:280, status:"BFAR reference"},
+    {fish:"Alumahan", market:"Batangas", price:280, status:"BFAR reference"},
     {fish:"Tambakol", market:"Batangas", price:340, status:"Public market comparison"},
     {fish:"Tulingan", market:"Batangas", price:190, status:"Public market comparison"},
     {fish:"Lapu-lapu", market:"Batangas", price:500, status:"Public market comparison"},
-    {fish:"Squid", market:"Batangas", price:250, status:"Public market comparison"}
+    {fish:"Pusit", market:"Batangas", price:250, status:"Public market comparison"}
 ];
 
 
@@ -677,7 +1142,7 @@ async function setReportAvailability(id, isAvailable) {
 }
 
 async function deleteMyReport(id) {
-    if (!confirm("Delete this catch report?")) return;
+    if (!confirm(t("report.deleteConfirm", "Delete this catch report?"))) return;
 
     try {
         await apiRequest(`/api/reports/${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -733,16 +1198,16 @@ function listingCardHTML(item) {
                 ? `<a class="listing-photo" href="${escapeHTML(item.photoUrl)}" target="_blank" rel="noopener">
                        <img src="${escapeHTML(item.photoUrl)}" alt="Photo of ${escapeHTML(item.species)}" loading="lazy">
                    </a>`
-                : `<div class="listing-photo no-photo"><span>🐟</span><small>No photo yet</small></div>`}
+                : `<div class="listing-photo no-photo"><span>🐟</span><small>${t("market.noPhoto", "No photo yet")}</small></div>`}
 
             <div class="listing-top">
                 <div>
                     <span class="listing-species">${escapeHTML(item.species)}</span>
-                    <h3>${Number(item.quantity).toLocaleString("en-PH")} kg available</h3>
+                    <h3>${t("market.kgAvailable", "{kg} kg available", { kg: Number(item.quantity).toLocaleString("en-PH") })}</h3>
                 </div>
                 <div class="listing-price">
                     <strong>${formatPeso(item.price)}</strong>
-                    <small>per kilo</small>
+                    <small>${t("market.perKilo", "per kilo")}</small>
                 </div>
             </div>
 
@@ -750,18 +1215,25 @@ function listingCardHTML(item) {
                 <div class="seller-avatar">${escapeHTML((seller.fullName || "?").charAt(0))}</div>
                 <div>
                     <strong>${escapeHTML(seller.fullName || item.name || "Seller")}</strong>
-                    ${seller.verified ? `<span class="verified-badge">✔ Verified Seller</span>` : ""}
+                    ${seller.verified ? `<span class="verified-badge">${t("role.seller", "✔ Verified Seller")}</span>` : ""}
                 </div>
             </div>
 
             <ul class="listing-meta">
-                <li>📍 ${escapeHTML(place || "Location not set")}</li>
-                <li>🗓️ Caught ${escapeHTML(formatListingDate(item.date))}</li>
+                <li>📍 ${escapeHTML(place || t("market.noLocation", "Location not set"))}</li>
+                <li>🗓️ ${t("market.caught", "Caught")} ${escapeHTML(formatListingDate(item.date))}</li>
                 ${seller.boatName ? `<li>🚤 ${escapeHTML(seller.boatName)}</li>` : ""}
-                <li>🏪 Selling at: ${escapeHTML(item.location || "—")}</li>
+                <li>🏪 ${t("market.sellingAt", "Selling at:")} ${escapeHTML(item.location || "—")}</li>
             </ul>
 
             ${item.notes ? `<p class="listing-notes">“${escapeHTML(item.notes)}”</p>` : ""}
+
+            ${item.contactPhone ? `
+                <div class="listing-actions">
+                    <a class="btn-primary" href="tel:${escapeHTML(item.contactPhone)}">📞 ${t("market.call", "Call")}</a>
+                    <a class="btn-outline" href="sms:${escapeHTML(item.contactPhone)}">💬 ${t("market.text", "Text")}</a>
+                </div>
+            ` : ""}
 
         </article>
     `;
@@ -789,7 +1261,7 @@ function renderMarket() {
 
     const count = document.getElementById("marketCount");
     if (count) {
-        count.textContent = `${filtered.length} listing${filtered.length === 1 ? "" : "s"}`;
+        count.textContent = t(filtered.length === 1 ? "market.count1" : "market.countN", "{n} listings", { n: filtered.length });
     }
 
     list.innerHTML = filtered.length
@@ -797,8 +1269,8 @@ function renderMarket() {
         : `<div class="empty-state">
                <span>🐟</span>
                <p>${marketListings.length
-                   ? "No fish matches your search."
-                   : "No fresh catch posted yet. Check again later!"}</p>
+                   ? t("market.noMatch", "No fish matches your search.")
+                   : t("market.empty", "No fresh catch posted yet. Check again later!")}</p>
            </div>`;
 }
 
@@ -808,7 +1280,7 @@ function renderHomeListings() {
     if (container) {
         container.innerHTML = marketListings.length
             ? marketListings.slice(0, 3).map(listingCardHTML).join("")
-            : `<div class="empty-state"><span>🐟</span><p>No fresh catch posted yet.</p></div>`;
+            : `<div class="empty-state"><span>🐟</span><p>${t("market.empty", "No fresh catch posted yet. Check again later!")}</p></div>`;
     }
 
     const listingCount = document.getElementById("listingCount");
@@ -827,7 +1299,7 @@ function renderHomeListings() {
     const bestPrice = document.getElementById("bestListingPrice");
     const bestFish = document.getElementById("bestListingFish");
     if (bestPrice) bestPrice.textContent = lowest ? formatPeso(lowest.price) : "₱0";
-    if (bestFish) bestFish.textContent = lowest ? `${lowest.species} / kg` : "No listings yet";
+    if (bestFish) bestFish.textContent = lowest ? `${lowest.species} / kg` : t("home.noListings", "No listings yet");
 }
 
 function openMarket() {
@@ -1715,6 +2187,9 @@ function showPage(page, button) {
     if (page === "report") renderReports();
     if (page === "prices") renderPrices();
     if (page === "buyers") renderBuyers();
+    if (page === "settings") renderSettings();
+
+    updateTopbarTitle();
 
     window.scrollTo({
         top:0,
@@ -2077,31 +2552,6 @@ if (catchDateInput) {
 
 let selectedCatchPhoto = ""; // data URL of the resized photo
 
-function resizeImageFile(file, maxSize = 1280, quality = 0.82) {
-    return new Promise((resolve, reject) => {
-        const url = URL.createObjectURL(file);
-        const img = new Image();
-
-        img.onload = () => {
-            const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
-            const canvas = document.createElement("canvas");
-
-            canvas.width = Math.round(img.width * scale);
-            canvas.height = Math.round(img.height * scale);
-            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-
-            URL.revokeObjectURL(url);
-            resolve(canvas.toDataURL("image/jpeg", quality));
-        };
-
-        img.onerror = () => {
-            URL.revokeObjectURL(url);
-            reject(new Error("This picture could not be opened. Please use a JPG or PNG photo."));
-        };
-
-        img.src = url;
-    });
-}
 
 function clearCatchPhoto() {
     selectedCatchPhoto = "";
@@ -2118,13 +2568,13 @@ document.getElementById("catchPhoto")?.addEventListener("change", async event =>
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-        alert("Please choose a picture file.");
+        alert(t("err.chooseImage", "Please choose a picture file."));
         clearCatchPhoto();
         return;
     }
 
     if (file.size > 20 * 1024 * 1024) {
-        alert("This picture is too big. Please choose a smaller photo.");
+        alert(t("err.tooBig", "This picture is too big. Please choose a smaller photo."));
         clearCatchPhoto();
         return;
     }
@@ -2182,7 +2632,10 @@ document.getElementById("catchForm")
             notes:
                 document.getElementById("notes").value.trim(),
 
-            photo: selectedCatchPhoto || undefined
+            photo: selectedCatchPhoto || undefined,
+
+            contactPhone:
+                document.getElementById("contactPhone").value.trim()
         };
 
         if (
@@ -2193,7 +2646,7 @@ document.getElementById("catchForm")
             !report.location ||
             !report.date
         ) {
-            alert("Please complete all fields correctly.");
+            alert(t("err.fields", "Please complete all fields correctly."));
             return;
         }
 
@@ -2208,20 +2661,21 @@ document.getElementById("catchForm")
         } catch (error) {
             console.error("Could not save report to Supabase:", error);
             alert(
-                "Could not save the report.\n\n" + error.message
+                t("report.saveError", "Could not save the report.") + "\n\n" + error.message
             );
             return;
         } finally {
             if (submitButton) submitButton.disabled = false;
         }
 
-        alert("Report submitted successfully!");
+        alert(t("report.saved", "Your catch was posted! Buyers can now see it on Fresh Catch."));
 
         this.reset();
         clearCatchPhoto();
 
         if (currentUser) {
             document.getElementById("fisherName").value = currentUser.full_name || "";
+            document.getElementById("contactPhone").value = currentUser.phone || "";
         }
 
         const today = new Date();
@@ -2268,26 +2722,26 @@ function renderReports() {
                         ${escapeHTML(r.species)} - ${r.quantity} kg
                     </h3>
                     <span class="status-pill ${available ? "available" : "sold"}">
-                        ${available ? "Available to buyers" : "Sold"}
+                        ${available ? t("report.available", "Available to buyers") : t("report.sold", "Sold")}
                     </span>
                 </div>
 
-                <p>Fisherfolk: ${escapeHTML(r.name)}</p>
-                <p>Buyer: ${escapeHTML(r.location)}</p>
+                <p>${t("report.sellingAt", "Selling at")}: ${escapeHTML(r.location)}</p>
+                ${r.contactPhone ? `<p>${t("report.contactShort", "Contact")}: ${escapeHTML(r.contactPhone)}</p>` : ""}
 
                 <p>
-                    Address: ${escapeHTML(r.address || "Address not available")}
+                    ${t("report.addressL", "Address")}: ${escapeHTML(r.address || t("report.noAddress", "Address not available"))}
                 </p>
 
-                <p>Price: ₱${Number(r.price).toLocaleString()}/kg</p>
-                <p>Date: ${escapeHTML(r.date)}</p>
+                <p>${t("report.priceL", "Price")}: ₱${Number(r.price).toLocaleString()}/kg</p>
+                <p>${t("report.dateL", "Date")}: ${escapeHTML(r.date)}</p>
 
                 <p>
-                    Total: ₱${(r.quantity * r.price).toLocaleString()}
+                    ${t("report.totalL", "Total")}: ₱${(r.quantity * r.price).toLocaleString()}
                 </p>
 
                 ${r.notes ? `
-                    <p>Notes: ${escapeHTML(r.notes)}</p>
+                    <p>${t("report.notesL", "Notes")}: ${escapeHTML(r.notes)}</p>
                 ` : ""}
 
                 <div class="report-actions">
@@ -2295,18 +2749,18 @@ function renderReports() {
                             data-report-action="toggle"
                             data-report-id="${escapeHTML(r.id)}"
                             data-available="${available}">
-                        ${available ? "Mark as Sold" : "Mark as Available"}
+                        ${available ? t("report.markSold", "Mark as Sold") : t("report.markAvailable", "Mark as Available")}
                     </button>
                     <button type="button" class="btn-danger"
                             data-report-action="delete"
                             data-report-id="${escapeHTML(r.id)}">
-                        Delete
+                        ${t("common.delete", "Delete")}
                     </button>
                 </div>
             </div>
         `;
         }).join("")
-        : "<p>No reports submitted.</p>";
+        : `<p class="muted-text">${t("report.none", "You have not posted any catch yet.")}</p>`;
 }
 
 
@@ -2385,22 +2839,22 @@ function renderAnalytics() {
                         ${escapeHTML(r.species)} - ${r.quantity} kg
                     </h3>
 
-                    <p>Fisherfolk: ${escapeHTML(r.name)}</p>
-                    <p>Buyer: ${escapeHTML(r.location)}</p>
+                    <p>${t("report.fisherfolkL", "Fisherfolk")}: ${escapeHTML(r.name)}</p>
+                    <p>${t("report.sellingAt", "Selling at")}: ${escapeHTML(r.location)}</p>
 
                     <p>
-                        Address: ${escapeHTML(r.address || "Address not available")}
+                        ${t("report.addressL", "Address")}: ${escapeHTML(r.address || t("report.noAddress", "Address not available"))}
                     </p>
 
-                    <p>Price: ₱${Number(r.price).toLocaleString()}/kg</p>
-                    <p>Date: ${escapeHTML(r.date)}</p>
+                    <p>${t("report.priceL", "Price")}: ₱${Number(r.price).toLocaleString()}/kg</p>
+                    <p>${t("report.dateL", "Date")}: ${escapeHTML(r.date)}</p>
 
                     <p>
-                        Total: ₱${(r.quantity * r.price).toLocaleString()}
+                        ${t("report.totalL", "Total")}: ₱${(r.quantity * r.price).toLocaleString()}
                     </p>
 
                     ${r.notes ? `
-                        <p>Notes: ${escapeHTML(r.notes)}</p>
+                        <p>${t("report.notesL", "Notes")}: ${escapeHTML(r.notes)}</p>
                     ` : ""}
 
                      
@@ -3317,4 +3771,5 @@ function closeNav() {
     document.getElementById("menuToggle").classList.remove("hidden");
 }
 
+loadFishList();
 checkAuthSession();

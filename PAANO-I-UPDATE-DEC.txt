@@ -1,0 +1,93 @@
+=====================================================
+ FISHMARKET CONNECT — DECEMBER UPDATE
+ Paano i-install ang bagong version
+=====================================================
+
+ANO ANG BAGO
+- 26 na uri ng isda (Bangus hanggang Biya) sa lahat ng pagpipilian
+- Contact number sa bawat huli + Call / Text button para sa buyer
+- Valid fisherfolk ID na required sa seller bago ma-approve
+- Settings page: Light/Dark theme, English/Tagalog, palit password,
+  at doon na ang Log Out
+- Bagong malinis na design (sidebar menu, iisang font)
+- Admin: makikita ang ID ng seller, puwedeng mag-remove ng account,
+  at mag-reset ng password ng user
+- Wala na ang demo password sa admin login
+- Forgot password (sa email)
+
+
+-----------------------------------------------------
+STEP 1: I-RUN ANG SQL SA SUPABASE (isang beses lang)
+-----------------------------------------------------
+Supabase > SQL Editor > New query
+I-paste ang laman ng  supabase-update-dec.sql  at i-click ang Run.
+
+Ginagawa nito:
+- fish_species table na may 26 na isda
+- contact number sa reports
+- lalagyan ng valid ID ng seller (PRIVATE, admin lang ang makakakita)
+- columns para sa forgot password
+
+
+-----------------------------------------------------
+STEP 2: I-COPY ANG MGA FILE
+-----------------------------------------------------
+I-extract ang zip, i-copy ang LAMAN nito sa original project folder,
+at piliin ang "Replace". Hindi nito gagalawin ang .env at node_modules.
+
+
+-----------------------------------------------------
+STEP 3: I-TEST SA COMPUTER
+-----------------------------------------------------
+    cd script.js
+    npm run dev
+Buksan ang http://localhost:3000
+
+
+-----------------------------------------------------
+STEP 4: I-UPLOAD ONLINE (Render)
+-----------------------------------------------------
+Sa main project folder:
+    git add .
+    git commit -m "December update"
+    git push
+Kusang mag-a-update ang Render sa loob ng ilang minuto.
+
+
+-----------------------------------------------------
+OPTIONAL: FORGOT PASSWORD SA EMAIL (libre, Brevo)
+-----------------------------------------------------
+Hindi gumagana ang Gmail sa libreng Render (naka-block ang email
+ports), kaya Brevo ang ginagamit. Libre ito hanggang 300 email/araw.
+
+1. Mag-sign up sa https://www.brevo.com
+2. I-verify ang email na gagamitin mong sender
+   (Settings / Senders > Add a sender, tapos i-click ang link sa email)
+3. Gumawa ng API key: SMTP & API > API Keys > Generate a new API key
+4. Idagdag sa script.js/.env (sa computer mo):
+       BREVO_API_KEY=xkeysib-....
+       EMAIL_FROM=yung.na-verify.mong.email@gmail.com
+       EMAIL_FROM_NAME=FishMarket Connect
+5. Idagdag din ang tatlong iyan sa Render > Environment.
+
+Kung hindi mo ito ise-set up:
+- Sa "Forgot password?", sasabihin ng app na makipag-ugnayan sa admin.
+- Ang admin ay puwedeng pumunta sa User Accounts > "Reset password".
+  Bibigyan nito ang user ng temporary password na ite-text mo sa kanila.
+  Mapapalitan nila ito sa Settings pagka-login.
+
+
+-----------------------------------------------------
+TANDAAN
+-----------------------------------------------------
+- Ang mga lumang seller na wala pang ID: pagka-login nila, hihingan
+  sila ng valid ID bago sila ma-approve.
+- Ang mga seller na approved na dati ay mananatiling approved. Kung
+  gusto mo silang i-check ulit, gamitin ang "Remove verification".
+- Kapag ni-reject ang seller, makikita niya ang dahilan at puwede
+  siyang magpadala ng bagong ID.
+- Mas ligtas kung gagamitin ang Supabase "secret key" sa backend
+  dahil may ID pictures na. Supabase > Project Settings > API Keys >
+  Secret keys. Ilagay bilang SUPABASE_SECRET_KEY sa .env at sa Render.
+- Online, hindi na tatanggapin ang Admin@123. Dapat naka-set ang
+  ADMIN_PASSWORD sa Render > Environment.

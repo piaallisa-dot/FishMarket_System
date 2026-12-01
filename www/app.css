@@ -1,0 +1,1257 @@
+/* =====================================================
+   FISHMARKET CONNECT — APP LAYOUT + LIGHT/DARK THEME
+   (buyer / seller app, index.html)
+
+   Loaded after style.css and theme.css. It gives the app
+   one clean layout that matches the admin portal:
+     • left sidebar menu (slides in on phones)
+     • simple top bar with the page title and Settings
+     • one font (Inter) and one text-size scale
+     • light and dark colors through CSS variables
+===================================================== */
+
+/* -----------------------------------------------------
+   1. COLORS
+----------------------------------------------------- */
+
+:root {
+    --sidebar-w: 252px;
+    --topbar-h: 68px;
+
+    --app-bg: #f3f7fb;
+    --surface: #ffffff;
+    --surface-2: #f6f9fc;
+    --border: #e7edf3;
+    --heading: #12324a;
+    --body-text: #2b3a4a;
+    --muted-text: #748294;
+    --accent: #079bd5;
+    --accent-strong: #087caf;
+    --accent-soft: #eaf7fc;
+
+    /* old variables from style.css, kept in sync */
+    --bg: var(--app-bg);
+    --text: var(--body-text);
+    --muted: var(--muted-text);
+}
+
+html[data-theme="dark"] {
+    color-scheme: dark;
+
+    --app-bg: #0d1720;
+    --surface: #142230;
+    --surface-2: #1a2b3b;
+    --border: #243748;
+    --heading: #eef4f9;
+    --body-text: #d5e0ea;
+    --muted-text: #8fa2b4;
+    --accent: #29b3e8;
+    --accent-strong: #4cc2ef;
+    --accent-soft: #15354a;
+
+    --bg: var(--app-bg);
+    --text: var(--body-text);
+    --muted: var(--muted-text);
+    --white: var(--surface);
+
+    /* theme.css variables */
+    --fm-bg: var(--app-bg);
+    --fm-text: var(--body-text);
+    --fm-muted: var(--muted-text);
+    --fm-line: var(--border);
+    --fm-navy: var(--heading);
+    --fm-deep: var(--accent-strong);
+    --fm-blue: var(--accent);
+    --fm-green-bg: #12382a;
+    --fm-green: #5fd39a;
+    --fm-amber-bg: #3a2e12;
+    --fm-amber: #f2c063;
+    --fm-red-bg: #3a1c1f;
+    --fm-red: #ff8a8a;
+    --fm-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+}
+
+/* -----------------------------------------------------
+   2. ONE FONT, ONE TEXT SCALE
+----------------------------------------------------- */
+
+body,
+body button,
+body input,
+body select,
+body textarea {
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+body {
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--body-text);
+    background: var(--app-bg);
+    -webkit-font-smoothing: antialiased;
+}
+
+#appShell .page > h2,
+#appShell .page .fish-price-dashboard > h2,
+#appShell .chatbot-header h2 {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--heading);
+    margin: 0 0 4px;
+    letter-spacing: -0.2px;
+}
+
+#appShell .page-sub,
+#appShell .page > h2 + p:not(.page-sub) {
+    font-size: 14px;
+    color: var(--muted-text);
+    margin: 0 0 22px;
+}
+
+#appShell .page h3 {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--heading);
+    margin: 30px 0 12px;
+}
+
+#appShell .page h4 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted-text);
+    margin: 0 0 8px;
+}
+
+#appShell .muted-text {
+    color: var(--muted-text);
+}
+
+/* -----------------------------------------------------
+   3. LAYOUT: SIDEBAR + TOP BAR + CONTENT
+----------------------------------------------------- */
+
+#appShell {
+    min-height: 100vh;
+    background: var(--app-bg) !important;
+    background-image: none !important;
+}
+
+/* Top bar */
+#appShell header.app-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    height: var(--topbar-h);
+    min-height: 0;
+    margin-left: var(--sidebar-w);
+    padding: 0 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    background: var(--surface);
+    background-image: none;
+    border-bottom: 1px solid var(--border);
+    color: var(--body-text);
+    animation: none;
+}
+
+.topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.topbar-title {
+    min-width: 0;
+}
+
+#appShell header.app-topbar h1 {
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--heading);
+    margin: 0;
+    letter-spacing: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#appShell header.app-topbar p {
+    font-size: 12px;
+    color: var(--muted-text);
+    margin: 1px 0 0;
+}
+
+.topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+/* user chip (replaces the old one in theme.css) */
+#appShell .user-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 5px 14px 5px 5px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--body-text);
+}
+
+.user-avatar {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    font-size: 14px;
+    flex-shrink: 0;
+}
+
+.user-chip-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.user-chip-text strong {
+    font-size: 13px;
+    color: var(--heading);
+    max-width: 160px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.user-chip-text .role-badge {
+    padding: 0;
+    background: none !important;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.user-chip-text .role-badge.seller { color: var(--fm-green, #16884c); }
+.user-chip-text .role-badge.buyer { color: var(--accent-strong); }
+
+.topbar-icon-btn {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 18px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.topbar-icon-btn:hover {
+    background: var(--accent-soft);
+}
+
+/* Menu button (phones only) */
+#appShell #menuToggle {
+    position: static;
+    display: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    font-size: 22px;
+    background: var(--accent-strong);
+    color: #fff;
+    border: none;
+    flex-shrink: 0;
+}
+
+/* Sidebar */
+#sideNav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: auto;
+    width: var(--sidebar-w);
+    max-width: 85%;
+    height: 100vh;
+    z-index: 1001;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 18px 14px;
+    background: var(--surface);
+    backdrop-filter: none;
+    border-right: 1px solid var(--border);
+    box-shadow: none;
+    transform: none;
+    overflow-y: auto;
+}
+
+#sideNav .sidebar-header {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 18px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+}
+
+.sidebar-logo {
+    width: 40px;
+    height: 40px;
+    object-fit: contain;
+}
+
+#sideNav .sidebar-header h2 {
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--accent-strong);
+    line-height: 1.1;
+    margin: 0;
+}
+
+#sideNav .sidebar-header small {
+    font-size: 12px;
+    color: var(--muted-text);
+    font-weight: 600;
+}
+
+#sideNav .sidebar-close {
+    display: none;
+    margin-left: auto;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: none;
+    background: var(--surface-2);
+    color: var(--body-text);
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.nav-section {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: var(--muted-text);
+    padding: 10px 12px 6px;
+}
+
+#sideNav button[data-page],
+#sideNav > button.install-app-nav {
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    transform: none !important;
+    gap: 12px;
+    width: 100%;
+    padding: 11px 12px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--body-text);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+#sideNav button[data-page]:hover {
+    background: var(--surface-2);
+    color: var(--heading);
+}
+
+#sideNav button[data-page].active {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+}
+
+#sideNav .nav-icon,
+#sideNav button:hover .nav-icon {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+    flex-shrink: 0;
+    transform: none;
+}
+
+.nav-emoji {
+    width: 22px;
+    text-align: center;
+    font-size: 18px;
+}
+
+.nav-bottom {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+/* Main content */
+#appShell main {
+    margin-left: var(--sidebar-w);
+    padding: 28px 32px 40px;
+    max-width: none;
+    background: transparent;
+}
+
+#appShell .page {
+    max-width: 1160px;
+    margin: 0 auto;
+    background: transparent;
+}
+
+#appShell footer {
+    margin-left: var(--sidebar-w);
+    padding: 22px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted-text);
+    background: transparent;
+    border-top: 1px solid var(--border);
+}
+
+#navOverlay {
+    display: none;
+}
+
+/* Phones and small tablets: sidebar slides in from the left */
+@media (max-width: 1024px) {
+    #appShell header.app-topbar,
+    #appShell main,
+    #appShell footer {
+        margin-left: 0;
+    }
+
+    #appShell header.app-topbar {
+        padding: 0 14px;
+    }
+
+    #appShell #menuToggle {
+        display: grid;
+        place-items: center;
+    }
+
+    #appShell #menuToggle.hidden {
+        visibility: hidden;
+        display: grid;
+    }
+
+    #sideNav {
+        transform: translateX(-105%);
+        transition: transform 0.25s ease;
+        box-shadow: none;
+    }
+
+    #sideNav.open {
+        transform: translateX(0);
+        box-shadow: 8px 0 30px rgba(0, 0, 0, 0.2);
+    }
+
+    #sideNav .sidebar-close {
+        display: grid;
+        place-items: center;
+    }
+
+    #navOverlay {
+        display: block;
+    }
+
+    #appShell main {
+        padding: 22px 16px 32px;
+    }
+}
+
+@media (max-width: 600px) {
+    .user-chip-text {
+        display: none;
+    }
+
+    #appShell .user-chip {
+        padding: 3px;
+    }
+
+    #appShell header.app-topbar h1 {
+        font-size: 17px;
+    }
+
+    #appShell .page > h2 {
+        font-size: 21px;
+    }
+}
+
+/* -----------------------------------------------------
+   4. CARDS, FORMS AND BUTTONS (same look everywhere)
+----------------------------------------------------- */
+
+#appShell .grid {
+    gap: 14px;
+}
+
+#appShell .stat-card,
+#appShell .card,
+#appShell .report-item,
+#appShell .listing-card,
+#appShell .settings-card,
+#appShell .fish-price-dashboard,
+#appShell #homeMarkets > *,
+#appShell #homeBuyers > *,
+#appShell #buyerList > * {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--fm-shadow, 0 4px 15px rgba(26, 61, 85, 0.06));
+    color: var(--body-text);
+}
+
+#appShell .stat-card h2 {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--accent-strong);
+    margin: 0 0 4px;
+}
+
+#appShell .stat-card p {
+    font-size: 13px;
+    color: var(--muted-text);
+    margin: 0 0 6px;
+}
+
+#appShell .stat-card small {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent-strong);
+}
+
+#appShell .clickable-card {
+    transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+#appShell .clickable-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+}
+
+/* Home: markets and buyers lists */
+#appShell #homeMarkets h3,
+#appShell #homeMarkets h4,
+#appShell #homeBuyers h3,
+#appShell #buyerList h3 {
+    margin: 0 0 6px;
+    font-size: 16px;
+    color: var(--heading);
+}
+
+#appShell #homeMarkets p,
+#appShell #homeBuyers p,
+#appShell #buyerList p {
+    font-size: 14px;
+    color: var(--muted-text);
+}
+
+#appShell #buyerList > *,
+#appShell #homeBuyers > * {
+    border-left-width: 1px !important;
+}
+
+/* Forms */
+#appShell main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+#appShell main select,
+#appShell main textarea {
+    width: 100%;
+    padding: 12px 14px;
+    font-size: 14px;
+    color: var(--body-text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+#appShell main input::placeholder,
+#appShell main textarea::placeholder {
+    color: var(--muted-text);
+}
+
+#appShell main label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--heading);
+}
+
+.field-hint {
+    display: block;
+    margin: -10px 0 16px;
+    font-size: 12px;
+    color: var(--muted-text);
+}
+
+#appShell #catchForm {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 22px;
+    box-shadow: var(--fm-shadow, 0 4px 15px rgba(26, 61, 85, 0.06));
+}
+
+#appShell #catchForm button[type="submit"] {
+    width: 100%;
+    padding: 14px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+/* Main buttons */
+#appShell main button:not(.btn-outline):not(.btn-danger):not(.btn-success):not(.photo-remove):not([data-set-theme]):not([data-set-lang]):not([data-report-action]):not(.password-toggle) {
+    font-weight: 600;
+}
+
+/* -----------------------------------------------------
+   5. SETTINGS PAGE
+----------------------------------------------------- */
+
+.settings-layout {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 16px;
+    align-items: start;
+}
+
+#appShell .settings-card {
+    padding: 22px;
+}
+
+#appShell .settings-card h3 {
+    margin: 0 0 4px;
+    font-size: 16px;
+}
+
+.settings-help {
+    font-size: 13px;
+    color: var(--muted-text);
+    margin: 0 0 14px;
+}
+
+.settings-help.small {
+    font-size: 12px;
+    margin: 14px 0 0;
+}
+
+.settings-profile {
+    grid-row: span 2;
+}
+
+.profile-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.profile-avatar {
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    background: var(--accent);
+    color: #fff;
+    font-size: 24px;
+    font-weight: 800;
+}
+
+#appShell .profile-head h3 {
+    margin: 0 0 4px;
+    font-size: 18px;
+}
+
+.profile-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px 16px;
+    font-size: 13px;
+    margin: 0;
+}
+
+.profile-list dt {
+    color: var(--muted-text);
+}
+
+.profile-list dd {
+    margin: 0;
+    color: var(--heading);
+    font-weight: 600;
+    word-break: break-word;
+}
+
+.segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 5px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+}
+
+#appShell .segmented button {
+    padding: 10px 12px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted-text);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: none;
+    margin: 0;
+    width: auto;
+}
+
+#appShell .segmented button.active {
+    background: var(--surface);
+    color: var(--accent-strong);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.settings-form label {
+    display: block;
+    margin-bottom: 6px;
+}
+
+#appShell .settings-form input {
+    margin-bottom: 14px;
+}
+
+.settings-form .btn-primary {
+    width: 100%;
+}
+
+.settings-message {
+    font-size: 13px;
+    margin: -4px 0 12px;
+    min-height: 0;
+}
+
+.settings-message.success { color: var(--fm-green, #16884c); }
+.settings-message.error { color: var(--fm-red, #d94b4b); }
+
+.settings-card .btn-outline,
+.settings-card .btn-danger {
+    width: 100%;
+}
+
+#appShell .settings-logout {
+    border-color: color-mix(in srgb, var(--fm-red, #d94b4b) 30%, var(--border));
+}
+
+/* -----------------------------------------------------
+   6. LOGIN SCREEN EXTRAS (language switch, forgot, ID)
+----------------------------------------------------- */
+
+.auth-container {
+    position: relative;
+}
+
+.auth-lang {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    z-index: 2;
+}
+
+.auth-lang button {
+    border: none;
+    background: transparent;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #748294;
+    cursor: pointer;
+}
+
+.auth-lang button.active {
+    background: #fff;
+    color: #087caf;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.forgot-link {
+    position: relative;
+    z-index: 1;
+    display: block;
+    margin: 2px 0 14px auto;
+    border: none;
+    background: none;
+    color: #087caf;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0;
+}
+
+#forgotResetForm .forgot-link {
+    margin: 12px auto 0;
+}
+
+.auth-info {
+    font-size: 13px;
+    line-height: 1.5;
+    color: #16884c;
+    background: #e8f8ef;
+    border-radius: 10px;
+    padding: 0;
+}
+
+.auth-info:not(:empty) {
+    padding: 10px 12px;
+    margin-top: 12px;
+}
+
+#resetCode {
+    letter-spacing: 6px;
+    font-size: 20px !important;
+    text-align: center;
+    font-weight: 700;
+}
+
+.id-upload-block {
+    margin: 6px 0 16px;
+    padding: 14px;
+    border: 1px solid #d5edf7;
+    border-radius: 14px;
+    background: #f7fcff;
+}
+
+.id-upload-block select {
+    margin-bottom: 12px !important;
+}
+
+.id-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.auth-panel .id-drop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 18px 12px;
+    margin: 0;
+    border: 2px dashed #b9dcec;
+    border-radius: 12px;
+    background: #fff;
+    text-align: center;
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.auth-panel .id-drop:hover {
+    border-color: #079bd5;
+}
+
+.id-drop-icon {
+    font-size: 28px;
+}
+
+.id-drop strong {
+    font-size: 14px;
+    color: #087caf;
+}
+
+.id-drop small {
+    font-size: 12px;
+    color: #748294;
+    line-height: 1.4;
+}
+
+.id-preview {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #dce5ed;
+}
+
+.id-preview img {
+    display: block;
+    width: 100%;
+    max-height: 220px;
+    object-fit: contain;
+    background: #f3f7fb;
+}
+
+.id-preview .photo-remove {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 7px 12px;
+    border: none;
+    border-radius: 999px;
+    background: rgba(18, 50, 74, 0.82);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.privacy-note {
+    margin: 10px 0 0;
+    font-size: 12px;
+    color: #5b6e80;
+}
+
+.pending-id-title {
+    font-weight: 700;
+    color: #12324a;
+    margin: 0 0 10px;
+    font-size: 14px;
+}
+
+#pendingIdForm .auth-submit {
+    margin-top: 12px;
+}
+
+#pendingPanel > .auth-submit {
+    margin-top: 6px;
+}
+
+/* -----------------------------------------------------
+   7. DARK THEME DETAILS
+   (things in style.css that use fixed light colors)
+----------------------------------------------------- */
+
+html[data-theme="dark"] body {
+    background: var(--app-bg);
+}
+
+/* Login screen in dark mode */
+html[data-theme="dark"] .auth-container {
+    background: var(--surface);
+    color: var(--body-text);
+}
+
+html[data-theme="dark"] .auth-panel h1,
+html[data-theme="dark"] .auth-panel label,
+html[data-theme="dark"] .role-card strong,
+html[data-theme="dark"] .pending-id-title,
+html[data-theme="dark"] .pending-details strong {
+    color: var(--heading);
+}
+
+html[data-theme="dark"] .auth-subtitle,
+html[data-theme="dark"] .auth-switch,
+html[data-theme="dark"] .admin-entry,
+html[data-theme="dark"] .role-card small,
+html[data-theme="dark"] .id-drop small,
+html[data-theme="dark"] .privacy-note {
+    color: var(--muted-text);
+}
+
+html[data-theme="dark"] .auth-panel input,
+html[data-theme="dark"] .auth-panel select {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--body-text);
+}
+
+html[data-theme="dark"] .role-card,
+html[data-theme="dark"] .auth-panel .id-drop,
+html[data-theme="dark"] .pending-details {
+    background: var(--surface-2);
+    border-color: var(--border);
+}
+
+html[data-theme="dark"] .role-option input:checked + .role-card {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+
+html[data-theme="dark"] .role-card .role-icon,
+html[data-theme="dark"] .verify-note,
+html[data-theme="dark"] .id-upload-block {
+    background: var(--accent-soft);
+    border-color: var(--border);
+    color: var(--body-text);
+}
+
+html[data-theme="dark"] .auth-back {
+    background: var(--surface-2);
+    color: var(--body-text);
+    border-color: var(--border);
+}
+
+html[data-theme="dark"] .auth-lang {
+    background: var(--surface-2);
+}
+
+html[data-theme="dark"] .auth-lang button.active {
+    background: var(--surface);
+    color: var(--accent-strong);
+}
+
+html[data-theme="dark"] .auth-info {
+    background: var(--fm-green-bg);
+    color: var(--fm-green);
+}
+
+/* Cards and lists made by style.css */
+html[data-theme="dark"] #appShell .location-header + .location-fish-list,
+html[data-theme="dark"] #appShell .location-fish-list,
+html[data-theme="dark"] #appShell .price-location-card {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--body-text);
+}
+
+html[data-theme="dark"] #appShell .location-fish-list > *,
+html[data-theme="dark"] #appShell .location-fish-list * {
+    border-color: var(--border) !important;
+    color: var(--body-text);
+}
+
+html[data-theme="dark"] #appShell .location-fish-list strong,
+html[data-theme="dark"] #appShell .location-fish-list b {
+    color: var(--accent-strong);
+}
+
+html[data-theme="dark"] #appShell .location-fish-list small,
+html[data-theme="dark"] #appShell .price-last-updated {
+    color: var(--muted-text);
+}
+
+html[data-theme="dark"] #appShell .listing-seller,
+html[data-theme="dark"] #appShell .listing-photo.no-photo,
+html[data-theme="dark"] #appShell .empty-state,
+html[data-theme="dark"] #appShell .photo-drop,
+html[data-theme="dark"] #appShell .market-count {
+    background: var(--surface-2);
+    border-color: var(--border);
+}
+
+html[data-theme="dark"] #appShell .listing-top h3,
+html[data-theme="dark"] #appShell .listing-seller strong,
+html[data-theme="dark"] #appShell .report-item h3 {
+    color: var(--heading);
+}
+
+html[data-theme="dark"] #appShell .listing-meta,
+html[data-theme="dark"] #appShell .report-item p {
+    color: var(--body-text);
+}
+
+html[data-theme="dark"] #appShell .seller-avatar {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+}
+
+html[data-theme="dark"] #appShell .safety-tip {
+    background: #2d2613;
+    border-color: #4a3d17;
+    color: #f2d791;
+}
+
+html[data-theme="dark"] #appShell .btn-outline {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--accent-strong);
+}
+
+html[data-theme="dark"] #appShell .btn-outline:hover {
+    background: var(--accent-soft);
+}
+
+html[data-theme="dark"] #appShell .topbar-icon-btn {
+    background: var(--surface-2);
+}
+
+/* Map frame */
+html[data-theme="dark"] #appShell #mapFrame {
+    border-color: var(--border);
+    filter: brightness(0.9);
+}
+
+/* Chatbot */
+html[data-theme="dark"] #appShell .chatbot-container,
+html[data-theme="dark"] #appShell .chat-messages,
+html[data-theme="dark"] #appShell .chat-input-area {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--body-text);
+}
+
+html[data-theme="dark"] #appShell .chatbot-header {
+    background: var(--surface-2);
+    border-color: var(--border);
+}
+
+html[data-theme="dark"] #appShell .chatbot-header p,
+html[data-theme="dark"] #appShell .chatbot-disclaimer {
+    color: var(--muted-text);
+}
+
+html[data-theme="dark"] #appShell .bot-message .message-content {
+    background: var(--surface-2);
+    color: var(--body-text);
+    border-color: var(--border);
+}
+
+html[data-theme="dark"] #appShell .message-content strong {
+    color: var(--heading);
+}
+
+/* Regional catch dashboard (My Reports) */
+html[data-theme="dark"] #mamburao-report-dashboard,
+html[data-theme="dark"] #mamburao-report-dashboard [class*="card"],
+html[data-theme="dark"] #mamburao-report-dashboard [class*="panel"],
+html[data-theme="dark"] #mamburao-report-dashboard [class*="box"],
+html[data-theme="dark"] #mamburao-report-dashboard table,
+html[data-theme="dark"] #mamburao-report-dashboard th,
+html[data-theme="dark"] #mamburao-report-dashboard td,
+html[data-theme="dark"] #mamburao-report-dashboard select {
+    background: var(--surface) !important;
+    color: var(--body-text) !important;
+    border-color: var(--border) !important;
+}
+
+html[data-theme="dark"] #mamburao-report-dashboard h2,
+html[data-theme="dark"] #mamburao-report-dashboard h3,
+html[data-theme="dark"] #mamburao-report-dashboard h4,
+html[data-theme="dark"] #mamburao-report-dashboard strong {
+    color: var(--heading) !important;
+}
+
+html[data-theme="dark"] #mamburao-report-dashboard p,
+html[data-theme="dark"] #mamburao-report-dashboard small,
+html[data-theme="dark"] #mamburao-report-dashboard span {
+    color: var(--muted-text);
+}
+
+/* Scrollbars */
+html[data-theme="dark"] ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+html[data-theme="dark"] ::-webkit-scrollbar-thumb {
+    background: #2b4155;
+    border-radius: 10px;
+}
+
+html[data-theme="dark"] ::-webkit-scrollbar-track {
+    background: var(--app-bg);
+}
+
+/* Seller's posted catches: tidy spacing */
+#appShell .report-item {
+    padding: 18px 20px;
+}
+
+#appShell .report-item .report-item-head {
+    margin-bottom: 8px;
+}
+
+#appShell .report-item h3 {
+    margin: 0;
+    font-size: 17px;
+}
+
+#appShell .report-item p {
+    margin: 2px 0;
+    font-size: 14px;
+}
+
+/* Buyer cards: lighter buttons */
+#appShell #buyerList button,
+#appShell #homeBuyers button {
+    padding: 11px;
+    font-size: 14px;
+    border-radius: 10px;
+}
+
+@media (max-width: 600px) {
+    #appShell header.app-topbar p {
+        display: none;
+    }
+}
+
+/* -----------------------------------------------------
+   8. FIXES FOUND WHILE TESTING
+----------------------------------------------------- */
+
+#appShell #sideNav button[data-page] {
+    color: var(--body-text);
+    white-space: normal;
+    line-height: 1.3;
+}
+
+#appShell #sideNav button[data-page].active {
+    color: var(--accent-strong);
+    background: var(--accent-soft);
+}
+
+#appShell .card > h3:first-child,
+#appShell .card > h2:first-child {
+    margin-top: 0;
+}
+
+#appShell .location-fish-row .fish-name {
+    color: var(--heading);
+}
+
+#appShell .location-fish-price,
+#appShell .location-fish-price * {
+    color: var(--accent-strong) !important;
+}
+
+html[data-theme="dark"] #appShell .market-toolbar input,
+html[data-theme="dark"] #appShell .market-toolbar select {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--body-text);
+}
+
+html[data-theme="dark"] .role-badge.seller,
+html[data-theme="dark"] .verified-badge {
+    background: var(--fm-green-bg);
+    color: var(--fm-green);
+}
+
+html[data-theme="dark"] .role-badge.buyer {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+}
+
+html[data-theme="dark"] #appShell .message-content p {
+    color: var(--body-text);
+}
+
+html[data-theme="dark"] #appShell [style*="#edf1f5"] {
+    background: var(--surface-2) !important;
+}
+
+#authScreen {
+    padding-top: 24px;
+    padding-bottom: 24px;
+}

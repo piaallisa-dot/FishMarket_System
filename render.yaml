@@ -22,3 +22,5 @@ services:
       - key: ADMIN_PASSWORD
         sync: false
 # Optional (AI chatbot): add OPENAI_API_KEY later in Render > Environment
+# Optional (forgot password emails): add BREVO_API_KEY, EMAIL_FROM and
+# EMAIL_FROM_NAME later in Render > Environment

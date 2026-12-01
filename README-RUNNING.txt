@@ -7,6 +7,9 @@ PROJECT STRUCTURE
 - script.js/server.js: Node.js backend for the AI chatbot.
 - images/: shared logo and background images.
 
+00) DECEMBER UPDATE
+- See PAANO-I-UPDATE-DEC.txt (run supabase-update-dec.sql first).
+
 0) MAKE IT AN APP (PHONE + COMPUTER)
 - See PAANO-I-DEPLOY.txt (host on Render.com, then install from the link).
 
@@ -27,7 +30,8 @@ PROJECT STRUCTURE
   "Waiting for Verification" until the admin approves it. Only approved sellers
   can post catches, and only their catches are shown to buyers.
 - ADMIN: http://127.0.0.1:5500/admin.html
-  Default login: admin / Admin@123 (change it with ADMIN_USERNAME and
+  Local default login only: admin / Admin@123. Online it is refused; set
+  ADMIN_USERNAME and
   ADMIN_PASSWORD in script.js/.env). Open "Seller Verification" to approve or
   reject new sellers.
 

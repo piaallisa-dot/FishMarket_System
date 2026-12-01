@@ -161,6 +161,126 @@ async function findUserBy(column, value) {
     return data;
 }
 
+// ---------- Valid fisherfolk ID (private bucket "seller-ids") ----------
+
+const SELLER_ID_TYPES = [
+    "FishR ID (BFAR Fisherfolk Registration)",
+    "Municipal Agriculture Office Certification",
+    "Fisherfolk Association / Cooperative ID",
+    "Barangay Certification as Fisherfolk",
+    "BoatR / Fishing Boat Registration"
+];
+const ID_BUCKET = "seller-ids";
+const MAX_ID_BYTES = 5 * 1024 * 1024; // 5 MB
+
+async function saveSellerId(user, idType, image) {
+    const path = `seller-${user.id}/${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${image.ext}`;
+
+    const { error: uploadError } = await supabase.storage
+        .from(ID_BUCKET)
+        .upload(path, image.buffer, { contentType: image.type, upsert: false });
+
+    if (uploadError) {
+        throw new Error(
+            "ID upload failed: " + uploadError.message +
+            " (Did you run supabase-update-dec.sql in Supabase?)"
+        );
+    }
+
+    const oldPath = user.id_image_path;
+
+    const update = {
+        id_type: idType,
+        id_image_path: path,
+        id_submitted_at: new Date().toISOString()
+    };
+
+    // A rejected seller who sends a new ID goes back to the waiting list
+    if (user.status === "rejected") {
+        update.status = "pending";
+        update.admin_note = null;
+    }
+
+    const { data, error } = await supabase
+        .from("app_users")
+        .update(update)
+        .eq("id", user.id)
+        .select()
+        .single();
+
+    if (error) {
+        await supabase.storage.from(ID_BUCKET).remove([path]);
+        throw error;
+    }
+
+    if (oldPath) await supabase.storage.from(ID_BUCKET).remove([oldPath]);
+
+    return data;
+}
+
+// Short-lived links so only the admin can open ID pictures
+async function withIdLinks(users) {
+    const paths = users.map(u => u.id_image_path).filter(Boolean);
+    const links = {};
+
+    if (paths.length) {
+        const { data, error } = await supabase.storage
+            .from(ID_BUCKET)
+            .createSignedUrls(paths, 60 * 30); // 30 minutes
+
+        if (error) console.warn("Could not make ID links:", error.message);
+        (data || []).forEach(item => {
+            if (item.signedUrl) links[item.path] = item.signedUrl;
+        });
+    }
+
+    return users.map(u => ({
+        ...publicUser(u),
+        id_image_url: u.id_image_path ? links[u.id_image_path] || null : null
+    }));
+}
+
+// ---------- Email (Brevo, works on Render's free plan) ----------
+
+const EMAIL_ENABLED = Boolean(process.env.BREVO_API_KEY && process.env.EMAIL_FROM);
+
+async function sendEmail({ to, name, subject, html, text }) {
+    const response = await fetch(process.env.BREVO_API_URL || "https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+            "api-key": process.env.BREVO_API_KEY,
+            "content-type": "application/json",
+            accept: "application/json"
+        },
+        body: JSON.stringify({
+            sender: {
+                name: process.env.EMAIL_FROM_NAME || "FishMarket Connect",
+                email: process.env.EMAIL_FROM
+            },
+            to: [{ email: to, name: name || to }],
+            subject,
+            htmlContent: html,
+            textContent: text
+        })
+    });
+
+    if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(`Email service error (${response.status}) ${detail.slice(0, 200)}`);
+    }
+}
+
+function randomCode() {
+    return String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+}
+
+function temporaryPassword() {
+    const letters = "abcdefghjkmnpqrstuvwxyz23456789";
+    let out = "";
+    for (let i = 0; i < 8; i++) out += letters[crypto.randomInt(0, letters.length)];
+    return out;
+}
+
 // Create a buyer or seller account
 app.post("/api/auth/register", async (req, res) => {
     try {
@@ -195,9 +315,21 @@ app.post("/api/auth/register", async (req, res) => {
         else if (!account.municipality) problem = "Choose your municipality.";
         else if (role === "seller" && !account.barangay) problem = "Enter your barangay.";
         else if (role === "seller" && account.fishr_number.length < 5) problem = "Enter your FishR registration number.";
+        else if (role === "seller" && !SELLER_ID_TYPES.includes(body.idType)) problem = "Choose the type of your valid fisherfolk ID.";
+        else if (role === "seller" && !body.idPhoto) problem = "Upload a photo of your valid fisherfolk ID.";
         else if (role === "seller" && body.certify !== true) problem = "Please confirm that your details are true.";
 
         if (problem) return res.status(400).json({ error: problem });
+
+        // Check the ID picture BEFORE creating the account
+        let idImage = null;
+        if (role === "seller") {
+            try {
+                idImage = parseImageData(body.idPhoto, MAX_ID_BYTES);
+            } catch (error) {
+                return res.status(400).json({ error: error.message });
+            }
+        }
 
         if (await findUserBy("username", account.username)) {
             return res.status(409).json({ error: "Username already exists." });
@@ -214,9 +346,21 @@ app.post("/api/auth/register", async (req, res) => {
 
         if (error) throw error;
 
+        let user = data;
+
+        if (idImage) {
+            try {
+                user = await saveSellerId(user, body.idType, idImage);
+            } catch (uploadError) {
+                // Undo the account so the seller can simply try again
+                await supabase.from("app_users").delete().eq("id", data.id);
+                throw uploadError;
+            }
+        }
+
         res.status(201).json({
-            token: createToken({ uid: data.id, role: data.role }),
-            user: publicUser(data)
+            token: createToken({ uid: user.id, role: user.role }),
+            user: publicUser(user)
         });
     } catch (error) {
         console.error("Register error:", error.message);
@@ -257,10 +401,179 @@ app.get("/api/auth/me", requireAuth(["buyer", "seller"]), (req, res) => {
     res.json({ user: publicUser(req.auth.user) });
 });
 
+// Seller: upload (or replace) the valid fisherfolk ID
+app.post("/api/auth/seller-id", requireAuth(["seller"]), async (req, res) => {
+    try {
+        const idType = req.body?.idType;
+
+        if (!SELLER_ID_TYPES.includes(idType)) {
+            return res.status(400).json({ error: "Choose the type of your valid fisherfolk ID." });
+        }
+
+        let image;
+        try {
+            image = parseImageData(req.body?.idPhoto, MAX_ID_BYTES);
+        } catch (error) {
+            return res.status(400).json({ error: error.message });
+        }
+
+        const user = await saveSellerId(req.auth.user, idType, image);
+        res.json({ user: publicUser(user) });
+    } catch (error) {
+        console.error("Seller ID error:", error.message);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Logged-in user: change password
+app.post("/api/auth/change-password", requireAuth(["buyer", "seller"]), async (req, res) => {
+    const current = String(req.body?.currentPassword || "");
+    const next = String(req.body?.newPassword || "");
+    const user = req.auth.user;
+
+    if (!verifyPassword(current, user.password_hash)) {
+        return res.status(400).json({ error: "Your current password is incorrect." });
+    }
+    if (next.length < 6) {
+        return res.status(400).json({ error: "New password must be at least 6 characters." });
+    }
+
+    const { error } = await supabase
+        .from("app_users")
+        .update({ password_hash: hashPassword(next) })
+        .eq("id", user.id);
+
+    if (error) return res.status(500).json({ error: error.message });
+    res.json({ ok: true });
+});
+
+// Forgot password, step 1: send a 6-digit code to the account's email
+app.post("/api/auth/forgot-password", async (req, res) => {
+    if (!EMAIL_ENABLED) {
+        return res.status(503).json({
+            emailEnabled: false,
+            error: "Password reset by email is not set up yet. Please contact the administrator to reset your password."
+        });
+    }
+
+    const genericReply = {
+        ok: true,
+        message: "If an account matches, we sent a 6-digit code to its email. Check your inbox and spam folder."
+    };
+
+    try {
+        const login = cleanText(req.body?.login, 120).toLowerCase();
+        if (!login) return res.status(400).json({ error: "Enter your username or email." });
+
+        const user = (await findUserBy("username", login)) || (await findUserBy("email", login));
+        if (!user) return res.json(genericReply);
+
+        // Only one email per minute for the same account
+        const lastSent = user.reset_expires_at ? new Date(user.reset_expires_at).getTime() - 15 * 60 * 1000 : 0;
+        if (Date.now() - lastSent < 60 * 1000) return res.json(genericReply);
+
+        const code = randomCode();
+
+        const { error } = await supabase
+            .from("app_users")
+            .update({
+                reset_code_hash: hashPassword(code),
+                reset_expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+                reset_attempts: 0
+            })
+            .eq("id", user.id);
+
+        if (error) throw error;
+
+        await sendEmail({
+            to: user.email,
+            name: user.full_name,
+            subject: "Your FishMarket Connect password reset code",
+            text: `Hi ${user.full_name},\n\nYour password reset code is ${code}. It expires in 15 minutes.\n\nIf you did not ask for this, you can ignore this email.`,
+            html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#172333">
+                <h2 style="color:#087caf;margin-bottom:4px">FishMarket Connect</h2>
+                <p>Hi ${user.full_name.replace(/[<>&]/g, "")},</p>
+                <p>Your password reset code is:</p>
+                <p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#079bd5;margin:16px 0">${code}</p>
+                <p>This code expires in <b>15 minutes</b>.</p>
+                <p style="color:#748294;font-size:13px">If you did not ask for this, you can ignore this email. Your password will not change.</p>
+            </div>`
+        });
+
+        res.json(genericReply);
+    } catch (error) {
+        console.error("Forgot password error:", error.message);
+        res.status(500).json({ error: "Could not send the code right now. Please try again later." });
+    }
+});
+
+// Forgot password, step 2: check the code and set a new password
+app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+        const login = cleanText(req.body?.login, 120).toLowerCase();
+        const code = String(req.body?.code || "").replace(/\s/g, "");
+        const next = String(req.body?.newPassword || "");
+
+        if (next.length < 6) {
+            return res.status(400).json({ error: "New password must be at least 6 characters." });
+        }
+
+        const user = (await findUserBy("username", login)) || (await findUserBy("email", login));
+        const invalid = () => res.status(400).json({ error: "The code is wrong or has expired. Please request a new code." });
+
+        if (
+            !user ||
+            !user.reset_code_hash ||
+            !user.reset_expires_at ||
+            new Date(user.reset_expires_at).getTime() < Date.now() ||
+            (user.reset_attempts || 0) >= 5
+        ) {
+            return invalid();
+        }
+
+        if (!/^\d{6}$/.test(code) || !verifyPassword(code, user.reset_code_hash)) {
+            await supabase
+                .from("app_users")
+                .update({ reset_attempts: (user.reset_attempts || 0) + 1 })
+                .eq("id", user.id);
+            return invalid();
+        }
+
+        const { data, error } = await supabase
+            .from("app_users")
+            .update({
+                password_hash: hashPassword(next),
+                reset_code_hash: null,
+                reset_expires_at: null,
+                reset_attempts: 0
+            })
+            .eq("id", user.id)
+            .select()
+            .single();
+
+        if (error) throw error;
+
+        res.json({
+            token: createToken({ uid: data.id, role: data.role }),
+            user: publicUser(data)
+        });
+    } catch (error) {
+        console.error("Reset password error:", error.message);
+        res.status(500).json({ error: error.message });
+    }
+});
+
 // Admin login (credentials come from .env, or the demo defaults)
 app.post("/api/admin/login", (req, res) => {
     const username = String(req.body?.username || "");
     const password = String(req.body?.password || "");
+
+    // Online (Render), the built-in demo password is never accepted
+    if (!process.env.ADMIN_PASSWORD && process.env.RENDER) {
+        return res.status(503).json({
+            error: "Admin login is turned off until ADMIN_PASSWORD is set in Render > Environment."
+        });
+    }
 
     if (username !== ADMIN_USERNAME || password !== ADMIN_PASSWORD) {
         return res.status(401).json({ error: "Invalid administrator username or password." });
@@ -278,7 +591,7 @@ app.get("/api/admin/users", requireAuth(["admin"]), async (_req, res) => {
 
     if (error) return res.status(500).json({ error: error.message });
 
-    res.json(data.map(publicUser));
+    res.json(await withIdLinks(data));
 });
 
 // Admin: approve or reject a seller
@@ -287,6 +600,18 @@ app.patch("/api/admin/users/:id", requireAuth(["admin"]), async (req, res) => {
 
     if (!["approved", "rejected", "pending"].includes(status)) {
         return res.status(400).json({ error: "Invalid status." });
+    }
+
+    if (status === "approved") {
+        const target = await findUserBy("id", req.params.id).catch(() => null);
+
+        if (!target) return res.status(404).json({ error: "Account not found." });
+
+        if (target.role === "seller" && !target.id_image_path) {
+            return res.status(400).json({
+                error: "Cannot approve: this seller has not uploaded a valid fisherfolk ID yet."
+            });
+        }
     }
 
     const { data, error } = await supabase
@@ -304,6 +629,97 @@ app.patch("/api/admin/users/:id", requireAuth(["admin"]), async (req, res) => {
     if (!data) return res.status(404).json({ error: "Account not found." });
 
     res.json(publicUser(data));
+});
+
+// Admin: permanently remove an account that is not eligible
+// (also removes the seller's reports, catch photos and ID picture)
+app.delete("/api/admin/users/:id", requireAuth(["admin"]), async (req, res) => {
+    try {
+        const user = await findUserBy("id", req.params.id);
+        if (!user) return res.status(404).json({ error: "Account not found." });
+
+        const { data: sellerReports, error: reportsError } = await supabase
+            .from("reports")
+            .select("id, photo_url")
+            .eq("seller_id", user.id);
+
+        if (reportsError) throw reportsError;
+
+        for (const report of sellerReports || []) {
+            if (report.photo_url) await removeCatchPhoto(report.photo_url);
+        }
+
+        if ((sellerReports || []).length) {
+            const { error } = await supabase.from("reports").delete().eq("seller_id", user.id);
+            if (error) throw error;
+        }
+
+        if (user.id_image_path) {
+            await supabase.storage.from(ID_BUCKET).remove([user.id_image_path]);
+        }
+
+        const { error } = await supabase.from("app_users").delete().eq("id", user.id);
+        if (error) throw error;
+
+        res.json({ deleted: true, removedReports: (sellerReports || []).length });
+    } catch (error) {
+        console.error("Remove account error:", error.message);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Admin: give a user a temporary password (when they forgot theirs)
+app.post("/api/admin/users/:id/reset-password", requireAuth(["admin"]), async (req, res) => {
+    try {
+        const user = await findUserBy("id", req.params.id);
+        if (!user) return res.status(404).json({ error: "Account not found." });
+
+        const password = temporaryPassword();
+
+        const { error } = await supabase
+            .from("app_users")
+            .update({
+                password_hash: hashPassword(password),
+                reset_code_hash: null,
+                reset_expires_at: null,
+                reset_attempts: 0
+            })
+            .eq("id", user.id);
+
+        if (error) throw error;
+
+        res.json({ temporaryPassword: password });
+    } catch (error) {
+        console.error("Admin reset password error:", error.message);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// ============================================
+// FISH SPECIES LIST
+// ============================================
+
+const DEFAULT_FISH = [
+    "Bangus", "Tilapia", "Tambakol", "Tulingan", "Galunggong", "Alumahan",
+    "Lapu-lapu", "Dalagang-bukid", "Dilis", "Talakitok", "Bisugo", "Tanigue",
+    "Tamban", "Hasa-hasa", "Matangbaka", "Bolador", "Salay-salay", "Espada",
+    "Bonito", "Saramulyete", "Tunsoy", "Pusit", "Hito", "Dalag", "Carp", "Biya"
+];
+
+// Everyone: list of fish (from the fish_species table, or the default list)
+app.get("/api/fish", async (_req, res) => {
+    const { data, error } = await supabase
+        .from("fish_species")
+        .select("name")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true });
+
+    if (error || !data?.length) {
+        if (error) console.warn("Fish list fallback:", error.message);
+        return res.json(DEFAULT_FISH);
+    }
+
+    res.json(data.map(row => row.name));
 });
 
 // ============================================
@@ -329,6 +745,7 @@ function toAppReport(row) {
         notes: row.notes,
         createdAt: row.created_at,
         photoUrl: row.photo_url || null,
+        contactPhone: row.contact_phone || null,
         sellerId: row.seller_id,
         isAvailable: row.is_available !== false,
         seller: seller && {
@@ -415,26 +832,32 @@ function detectImageType(buffer) {
     return null;
 }
 
-// photo = "data:image/jpeg;base64,...." sent by the browser
-async function uploadCatchPhoto(photo, sellerId) {
-    const match = /^data:image\/[a-z+]+;base64,([A-Za-z0-9+/=]+)$/.exec(String(photo || ""));
-    if (!match) throw Object.assign(new Error("The photo could not be read. Please choose another picture."), { status: 400 });
+// Read a picture sent by the browser as "data:image/...;base64,...."
+// and check that it really is a JPG, PNG or WEBP image.
+function parseImageData(dataUrl, maxBytes = MAX_PHOTO_BYTES) {
+    const match = /^data:image\/[a-z+]+;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
+    if (!match) throw Object.assign(new Error("The picture could not be read. Please choose another picture."), { status: 400 });
 
     const buffer = Buffer.from(match[1], "base64");
-    if (buffer.length > MAX_PHOTO_BYTES) {
-        throw Object.assign(new Error("The photo is too large (max 4 MB)."), { status: 400 });
+    if (buffer.length > maxBytes) {
+        throw Object.assign(new Error(`The picture is too large (max ${Math.round(maxBytes / 1024 / 1024)} MB).`), { status: 400 });
     }
 
     const image = detectImageType(buffer);
     if (!image) {
-        throw Object.assign(new Error("Only JPG, PNG or WEBP photos are allowed."), { status: 400 });
+        throw Object.assign(new Error("Only JPG, PNG or WEBP pictures are allowed."), { status: 400 });
     }
 
+    return { buffer, ...image };
+}
+
+async function uploadCatchPhoto(photo, sellerId) {
+    const image = parseImageData(photo, MAX_PHOTO_BYTES);
     const path = `seller-${sellerId}/${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${image.ext}`;
 
     const { error } = await supabase.storage
         .from(PHOTO_BUCKET)
-        .upload(path, buffer, { contentType: image.type, upsert: false });
+        .upload(path, image.buffer, { contentType: image.type, upsert: false });
 
     if (error) {
         throw new Error(
@@ -479,8 +902,13 @@ app.post("/api/reports", requireAuth(["seller"]), async (req, res) => {
         address: cleanText(body.address, 200) || null,
         catch_date: body.date,
         notes: cleanText(body.notes, 500) || null,
+        contact_phone: normalizePhone(body.contactPhone) || seller.phone,
         is_available: true
     };
+
+    if (!/^(09|\+639)\d{9}$/.test(newReport.contact_phone)) {
+        return res.status(400).json({ error: "Enter a valid contact number for buyers (e.g. 09171234567)." });
+    }
 
     if (
         !newReport.species ||

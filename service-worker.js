@@ -10,13 +10,15 @@
    download fresh files.
 ===================================================== */
 
-const CACHE_VERSION = "fishmarket-v1";
+const CACHE_VERSION = "fishmarket-v2";
 
 const APP_SHELL = [
     "index.html",
     "admin.html",
     "style.css",
     "theme.css",
+    "app.css",
+    "i18n.js",
     "admin.css",
     "admin.js",
     "pwa.js",

@@ -992,3 +992,105 @@ button:disabled { opacity: 0.6; cursor: wait; }
         -webkit-tap-highlight-color: transparent;
     }
 }
+
+/* =====================================================
+   ADMIN: VALID ID, REMOVE ACCOUNT, USER ACTIONS
+===================================================== */
+
+.id-box {
+    border: 1px solid #d5edf7;
+    background: #f5fbfe;
+    border-radius: 12px;
+    padding: 12px;
+    font-size: 12px;
+}
+
+.id-box.missing {
+    border-color: #f6dfb0;
+    background: var(--fm-amber-bg);
+}
+
+.id-box-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    color: var(--fm-navy);
+}
+
+.id-box-head small {
+    color: var(--fm-muted);
+}
+
+.id-type {
+    font-weight: 600;
+    color: #3f6577;
+    margin-bottom: 8px;
+}
+
+.id-missing-text {
+    color: #7a5207;
+    line-height: 1.5;
+}
+
+.id-thumb {
+    position: relative;
+    display: block;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--fm-line);
+    background: #fff;
+}
+
+.id-thumb img {
+    display: block;
+    width: 100%;
+    max-height: 190px;
+    object-fit: contain;
+}
+
+.id-thumb span {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(18, 50, 74, 0.8);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.verify-actions button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.remove-account {
+    border: none;
+    background: none;
+    color: var(--fm-red);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 4px 0 0;
+    align-self: flex-start;
+}
+
+.remove-account:hover {
+    text-decoration: underline;
+}
+
+.row-actions {
+    white-space: nowrap;
+}
+
+.row-actions .action + .action {
+    margin-left: 6px;
+}
+
+.verify-actions button,
+.verify-actions a {
+    white-space: nowrap;
+}

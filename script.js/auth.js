@@ -77,8 +77,15 @@ export function readToken(token) {
 // Remove private fields before sending a user to the browser
 export function publicUser(row) {
     if (!row) return null;
-    const { password_hash, ...safe } = row;
-    return safe;
+    const {
+        password_hash,
+        reset_code_hash,
+        reset_expires_at,
+        reset_attempts,
+        id_image_path,
+        ...safe
+    } = row;
+    return { ...safe, has_valid_id: Boolean(id_image_path) };
 }
 
 // Express middleware: figures out who is calling (or rejects)

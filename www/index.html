@@ -7,6 +7,16 @@
     <title>FishMarket Connect</title>
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="app.css">
+    <script>
+        /* Apply the saved theme before the page shows (no white flash in dark mode) */
+        try {
+            var savedTheme = localStorage.getItem("fishMarketTheme");
+            if (savedTheme === "dark" || savedTheme === "light") document.documentElement.dataset.theme = savedTheme;
+            var savedLang = localStorage.getItem("fishMarketLang");
+            if (savedLang) document.documentElement.lang = savedLang === "tl" ? "tl" : "en";
+        } catch (e) {}
+    </script>
     <!-- Installable app (PWA) -->
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#079bd5">
@@ -28,6 +38,12 @@
 <div id="authScreen">
     <div class="auth-container">
 
+        <!-- LANGUAGE SWITCH (also in Settings) -->
+        <div class="auth-lang" role="group" aria-label="Language">
+            <button type="button" data-set-lang="en">English</button>
+            <button type="button" data-set-lang="tl">Tagalog</button>
+        </div>
+
         <!-- LOGIN -->
         <div id="loginPanel" class="auth-panel">
             <div class="auth-logo">
@@ -35,39 +51,95 @@
             </div>
 
             <h1>FishMarket Connect</h1>
-            <p class="auth-subtitle">Buy and sell fresh fish in Occidental Mindoro.</p>
+            <p class="auth-subtitle" data-i18n="auth.tagline">Buy and sell fresh fish in Occidental Mindoro.</p>
 
             <form id="loginForm">
-                <label for="loginUsername">Username or Email</label>
-                <input type="text" id="loginUsername"
+                <label for="loginUsername" data-i18n="auth.usernameOrEmail">Username or Email</label>
+                <input type="text" id="loginUsername" autocomplete="username"
+                       data-i18n-placeholder="auth.usernameOrEmailPh"
                        placeholder="Enter your username or email" required>
 
-                <label for="loginPassword">Password</label>
+                <label for="loginPassword" data-i18n="auth.password">Password</label>
                 <div class="password-field">
-                    <input type="password" id="loginPassword"
+                    <input type="password" id="loginPassword" autocomplete="current-password"
+                           data-i18n-placeholder="auth.passwordPh"
                            placeholder="Enter password" required>
-                    <button type="button" class="password-toggle"
-                            onclick="togglePassword('loginPassword', this)">
-                        Show
-                    </button>
+                    <button type="button" class="password-toggle" data-i18n="common.show"
+                            onclick="togglePassword('loginPassword', this)">Show</button>
                 </div>
+
+                <button type="button" class="forgot-link" onclick="showForgot()"
+                        data-i18n="auth.forgotLink">Forgot password?</button>
 
                 <p id="loginError" class="auth-error"></p>
 
-                <button type="submit" class="auth-submit">Log In</button>
+                <button type="submit" class="auth-submit" data-i18n="auth.login">Log In</button>
             </form>
 
             <p class="auth-switch">
-                Don't have an account?
-                <button type="button" onclick="showRegister()">Register</button>
+                <span data-i18n="auth.noAccount">Don't have an account?</span>
+                <button type="button" onclick="showRegister()" data-i18n="auth.register">Register</button>
             </p>
             <p class="admin-entry">
-                Administrator? <a href="admin.html">Open Admin Portal</a>
+                <span data-i18n="auth.adminQ">Administrator?</span>
+                <a href="admin.html" data-i18n="auth.adminLink">Open Admin Portal</a>
             </p>
 
-            <button type="button" class="install-app-btn hidden" data-install-app>
+            <button type="button" class="install-app-btn hidden" data-install-app data-i18n="common.installApp">
                 📲 Install FishMarket Connect app
             </button>
+        </div>
+
+        <!-- FORGOT PASSWORD -->
+        <div id="forgotPanel" class="auth-panel hidden">
+            <div class="auth-logo">
+                <img src="images/logo.png" alt="FishMarket Connect Logo">
+            </div>
+
+            <h1 data-i18n="forgot.title">Forgot Password</h1>
+            <p class="auth-subtitle" id="forgotSubtitle" data-i18n="forgot.sub1">
+                Enter your username or email. We will send a 6-digit code to your email.
+            </p>
+
+            <form id="forgotRequestForm">
+                <label for="forgotLogin" data-i18n="auth.usernameOrEmail">Username or Email</label>
+                <input type="text" id="forgotLogin" autocomplete="username"
+                       data-i18n-placeholder="auth.usernameOrEmailPh"
+                       placeholder="Enter your username or email" required>
+
+                <button type="submit" class="auth-submit" data-i18n="forgot.sendCode">Send Code</button>
+            </form>
+
+            <form id="forgotResetForm" class="hidden">
+                <label for="resetCode" data-i18n="forgot.code">6-digit Code</label>
+                <input type="text" id="resetCode" inputmode="numeric" autocomplete="one-time-code"
+                       maxlength="6" pattern="[0-9]{6}" placeholder="123456" required>
+
+                <label for="resetPassword" data-i18n="forgot.newPassword">New Password</label>
+                <div class="password-field">
+                    <input type="password" id="resetPassword" minlength="6" autocomplete="new-password"
+                           data-i18n-placeholder="auth.passwordMinPh"
+                           placeholder="At least 6 characters" required>
+                    <button type="button" class="password-toggle" data-i18n="common.show"
+                            onclick="togglePassword('resetPassword', this)">Show</button>
+                </div>
+
+                <label for="resetConfirm" data-i18n="auth.confirmPassword">Confirm Password</label>
+                <input type="password" id="resetConfirm" minlength="6" autocomplete="new-password"
+                       data-i18n-placeholder="auth.confirmPh"
+                       placeholder="Confirm your password" required>
+
+                <button type="submit" class="auth-submit" data-i18n="forgot.reset">Reset Password</button>
+                <button type="button" class="forgot-link" onclick="resendResetCode()"
+                        data-i18n="forgot.resend">Send a new code</button>
+            </form>
+
+            <p id="forgotInfo" class="auth-info"></p>
+            <p id="forgotError" class="auth-error"></p>
+
+            <p class="auth-switch">
+                <button type="button" onclick="showLogin()" data-i18n="forgot.back">← Back to Log In</button>
+            </p>
         </div>
 
         <!-- REGISTER -->
@@ -76,8 +148,8 @@
                 <img src="images/logo.png" alt="FishMarket Connect Logo">
             </div>
 
-            <h1>Create Account</h1>
-            <p class="auth-subtitle">Join FishMarket Connect</p>
+            <h1 data-i18n="reg.title">Create Account</h1>
+            <p class="auth-subtitle" data-i18n="reg.sub">Join FishMarket Connect</p>
 
             <div class="register-progress" aria-hidden="true">
                 <span class="done"></span><span></span><span></span>
@@ -87,15 +159,15 @@
 
                 <!-- STEP 1: BUYER OR SELLER -->
                 <div class="register-step active" data-step="1">
-                    <p class="step-label">I want to…</p>
+                    <p class="step-label" data-i18n="reg.iWant">I want to…</p>
 
                     <div class="role-options">
                         <label class="role-option">
                             <input type="radio" name="registerRole" value="buyer">
                             <span class="role-card">
                                 <span class="role-icon">🛒</span>
-                                <strong>Buy fish</strong>
-                                <small>Buyer · see fresh catch, prices and fish markets</small>
+                                <strong data-i18n="reg.buyTitle">Buy fish</strong>
+                                <small data-i18n="reg.buyDesc">Buyer · see fresh catch, prices and fish markets</small>
                             </span>
                         </label>
 
@@ -103,141 +175,149 @@
                             <input type="radio" name="registerRole" value="seller">
                             <span class="role-card">
                                 <span class="role-icon">🎣</span>
-                                <strong>Sell my catch</strong>
-                                <small>Seller / Fisherfolk · needs admin verification</small>
+                                <strong data-i18n="reg.sellTitle">Sell my catch</strong>
+                                <small data-i18n="reg.sellDesc">Seller / Fisherfolk · needs a valid fisherfolk ID and admin approval</small>
                             </span>
                         </label>
                     </div>
 
-                    <button type="button" class="auth-submit"
-                            onclick="nextRegisterStep()">
-                        Continue
-                    </button>
+                    <button type="button" class="auth-submit" onclick="nextRegisterStep()"
+                            data-i18n="common.continue">Continue</button>
                 </div>
 
                 <!-- STEP 2: ACCOUNT -->
                 <div class="register-step" data-step="2">
-                    <p class="step-label">Account</p>
+                    <p class="step-label" data-i18n="reg.account">Account</p>
 
-                    <label for="registerUsername">Username</label>
-                    <input type="text" id="registerUsername"
+                    <label for="registerUsername" data-i18n="reg.username">Username</label>
+                    <input type="text" id="registerUsername" autocomplete="username"
+                           data-i18n-placeholder="reg.usernamePh"
                            placeholder="Create your username"
                            minlength="3" maxlength="30" required>
 
-                    <label for="registerEmail">Email Address</label>
-                    <input type="email" id="registerEmail"
+                    <label for="registerEmail" data-i18n="reg.email">Email Address</label>
+                    <input type="email" id="registerEmail" autocomplete="email"
+                           data-i18n-placeholder="reg.emailPh"
                            placeholder="Enter your email" required>
 
-                    <label for="registerPassword">Password</label>
+                    <label for="registerPassword" data-i18n="auth.password">Password</label>
                     <div class="password-field">
-                        <input type="password" id="registerPassword"
+                        <input type="password" id="registerPassword" autocomplete="new-password"
+                               data-i18n-placeholder="auth.passwordMinPh"
                                placeholder="At least 6 characters"
                                minlength="6" required>
-                        <button type="button" class="password-toggle"
-                                onclick="togglePassword('registerPassword', this)">
-                            Show
-                        </button>
+                        <button type="button" class="password-toggle" data-i18n="common.show"
+                                onclick="togglePassword('registerPassword', this)">Show</button>
                     </div>
 
-                    <label for="confirmPassword">Confirm Password</label>
+                    <label for="confirmPassword" data-i18n="auth.confirmPassword">Confirm Password</label>
                     <div class="password-field">
-                        <input type="password" id="confirmPassword"
+                        <input type="password" id="confirmPassword" autocomplete="new-password"
+                               data-i18n-placeholder="auth.confirmPh"
                                placeholder="Confirm your password"
                                minlength="6" required>
-                        <button type="button" class="password-toggle"
-                                onclick="togglePassword('confirmPassword', this)">
-                            Show
-                        </button>
+                        <button type="button" class="password-toggle" data-i18n="common.show"
+                                onclick="togglePassword('confirmPassword', this)">Show</button>
                     </div>
 
                     <div class="step-buttons">
-                        <button type="button" class="auth-back"
-                                onclick="previousRegisterStep()">
-                            Back
-                        </button>
-                        <button type="button" class="auth-submit"
-                                onclick="nextRegisterStep()">
-                            Continue
-                        </button>
+                        <button type="button" class="auth-back" onclick="previousRegisterStep()"
+                                data-i18n="common.back">Back</button>
+                        <button type="button" class="auth-submit" onclick="nextRegisterStep()"
+                                data-i18n="common.continue">Continue</button>
                     </div>
                 </div>
 
                 <!-- STEP 3: DETAILS / SELLER VERIFICATION -->
                 <div class="register-step" data-step="3">
-                    <p class="step-label" id="registerDetailsTitle">Your Details</p>
+                    <p class="step-label" id="registerDetailsTitle" data-i18n="reg.details">Your Details</p>
 
-                    <div class="verify-note hidden" data-for-role="seller">
-                        🛡️ The administrator will check these details before
-                        your fish can be shown to buyers.
+                    <div class="verify-note hidden" data-for-role="seller" data-i18n="reg.verifyNote">
+                        🛡️ The administrator will check your details and valid ID before your fish can be shown to buyers.
                     </div>
 
-                    <label for="registerFullName">Full Name</label>
-                    <input type="text" id="registerFullName"
+                    <label for="registerFullName" data-i18n="reg.fullName">Full Name</label>
+                    <input type="text" id="registerFullName" autocomplete="name"
                            placeholder="e.g. Juan Dela Cruz" minlength="3" required>
 
-                    <label for="registerPhone">Mobile Number</label>
-                    <input type="tel" id="registerPhone"
+                    <label for="registerPhone" data-i18n="reg.mobile">Mobile Number</label>
+                    <input type="tel" id="registerPhone" autocomplete="tel"
                            placeholder="09XXXXXXXXX"
                            pattern="(09|\+639)[0-9]{9}" required>
 
-                    <label for="registerMunicipality">Municipality</label>
-                    <select id="registerMunicipality" required>
-                        <option value="">Select municipality</option>
-                        <option>Abra de Ilog</option>
-                        <option>Calintaan</option>
-                        <option>Looc</option>
-                        <option>Lubang</option>
-                        <option>Magsaysay</option>
-                        <option>Mamburao</option>
-                        <option>Paluan</option>
-                        <option>Rizal</option>
-                        <option>Sablayan</option>
-                        <option>San Jose</option>
-                        <option>Santa Cruz</option>
-                        <option>Batangas City</option>
-                        <option>Other</option>
+                    <label for="registerMunicipality" data-i18n="reg.municipality">Municipality</label>
+                    <select id="registerMunicipality" class="municipality-select" required>
+                        <option value="" data-i18n="reg.selectMunicipality">Select municipality</option>
                     </select>
 
                     <!-- Buyer only -->
                     <div class="hidden" data-for-role="buyer">
-                        <label for="registerBusiness">Store / Business Name <small>(optional)</small></label>
+                        <label for="registerBusiness">
+                            <span data-i18n="reg.business">Store / Business Name</span>
+                            <small data-i18n="common.optional">(optional)</small>
+                        </label>
                         <input type="text" id="registerBusiness"
                                placeholder="e.g. Aling Nena's Carinderia">
                     </div>
 
                     <!-- Seller only -->
                     <div class="hidden" data-for-role="seller">
-                        <label for="registerBarangay">Barangay</label>
+                        <label for="registerBarangay" data-i18n="reg.barangay">Barangay</label>
                         <input type="text" id="registerBarangay"
                                placeholder="e.g. Tayamaan" data-required="true">
 
-                        <label for="registerFishr">FishR Registration No.</label>
+                        <label for="registerFishr" data-i18n="reg.fishr">FishR Registration No.</label>
                         <input type="text" id="registerFishr"
+                               data-i18n-placeholder="reg.fishrPh"
                                placeholder="From your BFAR FishR ID"
                                minlength="5" data-required="true">
 
-                        <label for="registerBoat">Boat Name <small>(optional)</small></label>
-                        <input type="text" id="registerBoat"
-                               placeholder="e.g. Bangka ni Juan">
+                        <label for="registerBoat">
+                            <span data-i18n="reg.boat">Boat Name</span>
+                            <small data-i18n="common.optional">(optional)</small>
+                        </label>
+                        <input type="text" id="registerBoat" placeholder="e.g. Bangka ni Juan">
 
-                        <label for="registerAssociation">Fisherfolk Association <small>(optional)</small></label>
+                        <label for="registerAssociation">
+                            <span data-i18n="reg.association">Fisherfolk Association</span>
+                            <small data-i18n="common.optional">(optional)</small>
+                        </label>
                         <input type="text" id="registerAssociation"
                                placeholder="e.g. Mamburao Fisherfolk Association">
 
+                        <!-- VALID FISHERFOLK ID (required) -->
+                        <div class="id-upload-block">
+                            <label for="registerIdType" data-i18n="id.type">Valid Fisherfolk ID</label>
+                            <select id="registerIdType" class="id-type-select" data-required="true">
+                                <option value="" data-i18n="id.choose">Choose your ID</option>
+                            </select>
+
+                            <input type="file" id="registerIdPhoto" class="id-file-input" accept="image/*">
+                            <label for="registerIdPhoto" class="id-drop" data-id-drop="registerIdPhoto">
+                                <span class="id-drop-icon">🪪</span>
+                                <strong data-i18n="id.upload">Upload a clear photo of your ID</strong>
+                                <small data-i18n="id.uploadHint">Required · the admin cannot approve sellers without a valid ID</small>
+                            </label>
+                            <div class="id-preview hidden" data-id-preview="registerIdPhoto">
+                                <img alt="Preview of your ID">
+                                <button type="button" class="photo-remove" data-id-clear="registerIdPhoto"
+                                        data-i18n="id.change">Change photo</button>
+                            </div>
+                            <p class="privacy-note" data-i18n="id.privacy">
+                                🔒 Only the administrator can see your ID. It is never shown to buyers.
+                            </p>
+                        </div>
+
                         <label class="certify-check">
                             <input type="checkbox" id="registerCertify" data-required="true">
-                            <span>I confirm that these details are true and that I am a registered fisherfolk.</span>
+                            <span data-i18n="reg.certify">I confirm that these details are true and that I am a registered fisherfolk.</span>
                         </label>
                     </div>
 
                     <div class="step-buttons">
-                        <button type="button" class="auth-back"
-                                onclick="previousRegisterStep()">
-                            Back
-                        </button>
-                        <button type="submit" class="auth-submit">
-                            Create Account
-                        </button>
+                        <button type="button" class="auth-back" onclick="previousRegisterStep()"
+                                data-i18n="common.back">Back</button>
+                        <button type="submit" class="auth-submit" data-i18n="reg.create">Create Account</button>
                     </div>
                 </div>
 
@@ -245,8 +325,8 @@
             </form>
 
             <p class="auth-switch">
-                Already have an account?
-                <button type="button" onclick="showLogin()">Log In</button>
+                <span data-i18n="reg.haveAccount">Already have an account?</span>
+                <button type="button" onclick="showLogin()" data-i18n="auth.login">Log In</button>
             </p>
         </div>
 
@@ -258,14 +338,33 @@
 
             <div class="pending-details" id="pendingDetails"></div>
 
-            <button type="button" class="auth-submit"
-                    onclick="checkSellerStatus(this)">
-                Check My Status
-            </button>
-            <button type="button" class="auth-back full-width"
-                    onclick="logout(true)">
-                Log Out
-            </button>
+            <!-- Shown when the seller still needs to send (or re-send) a valid ID -->
+            <form id="pendingIdForm" class="id-upload-block hidden">
+                <p class="pending-id-title" id="pendingIdTitle" data-i18n="id.needTitle">Upload your valid fisherfolk ID</p>
+
+                <select id="pendingIdType" class="id-type-select" required>
+                    <option value="" data-i18n="id.choose">Choose your ID</option>
+                </select>
+
+                <input type="file" id="pendingIdPhoto" class="id-file-input" accept="image/*">
+                <label for="pendingIdPhoto" class="id-drop" data-id-drop="pendingIdPhoto">
+                    <span class="id-drop-icon">🪪</span>
+                    <strong data-i18n="id.upload">Upload a clear photo of your ID</strong>
+                    <small data-i18n="id.privacy">🔒 Only the administrator can see your ID. It is never shown to buyers.</small>
+                </label>
+                <div class="id-preview hidden" data-id-preview="pendingIdPhoto">
+                    <img alt="Preview of your ID">
+                    <button type="button" class="photo-remove" data-id-clear="pendingIdPhoto"
+                            data-i18n="id.change">Change photo</button>
+                </div>
+
+                <button type="submit" class="auth-submit" data-i18n="id.send">Send ID for Verification</button>
+            </form>
+
+            <button type="button" class="auth-submit" onclick="checkSellerStatus(this)"
+                    data-i18n="pending.check">Check My Status</button>
+            <button type="button" class="auth-back full-width" onclick="logout(true)"
+                    data-i18n="settings.logout">Log Out</button>
         </div>
 
     </div>
@@ -277,78 +376,87 @@
 ========================================= -->
 <div id="appShell" class="hidden">
 
-<header>
-    <h1>FishMarket Connect</h1>
-    <p>Fish Prices, Buyers, Casas & Market Information</p>
-    <span>📍 Mamburao, Occidental Mindoro</span>
-
-    <div class="user-chip">
-        <span id="userRoleBadge" class="role-badge"></span>
-        <strong id="userDisplayName"></strong>
+<header class="app-topbar">
+    <div class="topbar-left">
+        <button type="button" id="menuToggle" onclick="toggleNav()" aria-label="Open menu">☰</button>
+        <div class="topbar-title">
+            <h1 id="topbarTitle">Home</h1>
+            <p data-i18n="header.location">📍 Mamburao, Occidental Mindoro</p>
+        </div>
     </div>
 
-    <button type="button" id="logoutButton" onclick="logout()">
-        Logout
-    </button>
+    <div class="topbar-actions">
+        <div class="user-chip">
+            <span class="user-avatar" id="userAvatar">?</span>
+            <span class="user-chip-text">
+                <strong id="userDisplayName"></strong>
+                <span id="userRoleBadge" class="role-badge"></span>
+            </span>
+        </div>
+
+        <button type="button" class="topbar-icon-btn" id="topbarSettings"
+                onclick="openSettings()" aria-label="Settings" title="Settings">⚙️</button>
+    </div>
 </header>
 
 
 <!-- =========================================
-     NAVIGATION
+     NAVIGATION (left sidebar; slides in on phones)
 ========================================= -->
-
-
-<!-- HAMBURGER BUTTON -->
-<button type="button" id="menuToggle" onclick="toggleNav()">
-    ☰
-</button>
 
 <!-- OVERLAY -->
 <div id="navOverlay" onclick="closeNav()"></div>
 
-<!-- RIGHT SIDEBAR -->
 <nav id="sideNav">
 
     <div class="sidebar-header">
-        <h2>FishMarket Connect</h2>
-        <button type="button" onclick="closeNav()">✕</button>
+        <img src="images/logo.png" alt="" class="sidebar-logo">
+        <div>
+            <h2>FishMarket</h2>
+            <small>Connect</small>
+        </div>
+        <button type="button" class="sidebar-close" onclick="closeNav()" aria-label="Close menu">✕</button>
     </div>
 
+    <p class="nav-section" data-i18n="nav.menu">Menu</p>
+
     <button class="active" data-page="home" onclick="showPage('home',this); closeNav()">
-        <img src="script.js/icons/home.png" class="nav-icon" alt=""> Home
+        <img src="script.js/icons/home.png" class="nav-icon" alt=""> <span data-i18n="nav.home">Home</span>
     </button>
 
     <button data-page="market" data-role="buyer" onclick="showPage('market',this); closeNav()">
-        <img src="script.js/icons/report.png" class="nav-icon" alt=""> Fresh Catch
+        <img src="script.js/icons/report.png" class="nav-icon" alt=""> <span data-i18n="nav.market">Fresh Catch</span>
     </button>
 
     <button data-page="prices" onclick="showPage('prices',this); closeNav()">
-        <img src="script.js/icons/prices.png" class="nav-icon" alt=""> Prices
+        <img src="script.js/icons/prices.png" class="nav-icon" alt=""> <span data-i18n="nav.prices">Fish Prices</span>
     </button>
 
     <button data-page="buyers" data-role="seller" onclick="showPage('buyers',this); closeNav()">
-        <img src="script.js/icons/casas.png" class="nav-icon" alt=""> Casas / Buyers
+        <img src="script.js/icons/casas.png" class="nav-icon" alt=""> <span data-i18n="nav.buyers">Casas / Buyers</span>
     </button>
 
     <button data-page="map" onclick="showPage('map',this); closeNav()">
-        <img src="script.js/icons/map.png" class="nav-icon" alt=""> Fish Markets Map
+        <img src="script.js/icons/map.png" class="nav-icon" alt=""> <span data-i18n="nav.map">Fish Markets Map</span>
     </button>
 
     <button data-page="report" data-role="seller" onclick="showPage('report',this); closeNav()">
-        <img src="script.js/icons/report.png" class="nav-icon" alt=""> Sell / Report Catch
+        <img src="script.js/icons/report.png" class="nav-icon" alt=""> <span data-i18n="nav.report">Sell / Report Catch</span>
     </button>
 
     <button data-page="analytics" data-role="seller" onclick="showPage('analytics',this); closeNav()">
-        <img src="script.js/icons/analytics.png" class="nav-icon" alt=""> My Reports
+        <img src="script.js/icons/analytics.png" class="nav-icon" alt=""> <span data-i18n="nav.analytics">My Reports</span>
     </button>
 
     <button data-page="chatbot" onclick="showPage('chatbot',this); closeNav()">
-        <img src="script.js/icons/ai.png" class="nav-icon" alt=""> AI Chatbot
+        <img src="script.js/icons/ai.png" class="nav-icon" alt=""> <span data-i18n="nav.chatbot">AI Assistant</span>
     </button>
 
-    <button type="button" class="install-app-nav hidden" data-install-app>
-        📲 Install App
-    </button>
+    <div class="nav-bottom">
+        <button data-page="settings" onclick="showPage('settings',this); closeNav()">
+            <span class="nav-emoji">⚙️</span> <span data-i18n="nav.settings">Settings</span>
+        </button>
+    </div>
 
 </nav>
 
@@ -363,40 +471,40 @@
     <section id="home" class="page active">
 
         <h2 id="welcomeTitle">Welcome!</h2>
-        <p data-role="seller">Your FishMarket Connect seller dashboard</p>
-        <p data-role="buyer">Find fresh fish from verified fisherfolk near you</p>
+        <p class="page-sub" data-role="seller" data-i18n="home.sellerSub">Your FishMarket Connect seller dashboard</p>
+        <p class="page-sub" data-role="buyer" data-i18n="home.buyerSub">Find fresh fish from verified fisherfolk near you</p>
 
         <!-- SELLER CARDS -->
         <div class="grid" data-role="seller">
 
             <div class="stat-card clickable-card"
                  onclick="openHighestPrice()">
-                <h4>Highest Price</h4>
+                <h4 data-i18n="home.highest">Highest Price</h4>
                 <h2 id="highest">₱0</h2>
                 <p id="highestFish">No data</p>
-                <small>Click to view fish price →</small>
+                <small data-i18n="home.viewPrice">View fish price →</small>
             </div>
 
             <div class="stat-card clickable-card"
                  onclick="openLowestPrice()">
-                <h4>Lowest Price</h4>
+                <h4 data-i18n="home.lowest">Lowest Price</h4>
                 <h2 id="lowest">₱0</h2>
                 <p id="lowestFish">No data</p>
-                <small>Click to view fish price →</small>
+                <small data-i18n="home.viewPrice">View fish price →</small>
             </div>
 
             <div class="stat-card clickable-card"
                  onclick="openTotalCatch()">
-                <h4>Total Catch</h4>
+                <h4 data-i18n="home.totalCatch">Total Catch</h4>
                 <h2 id="totalCatch">0 kg</h2>
-                <small>Click to view catch reports →</small>
+                <small data-i18n="home.viewReports">View catch reports →</small>
             </div>
 
             <div class="stat-card clickable-card"
                  onclick="openAllBuyerLocations()">
-                <h4>Buyer Locations</h4>
+                <h4 data-i18n="home.buyerLocations">Buyer Locations</h4>
                 <h2 id="buyerCount">0</h2>
-                <small>Click to view buyer map →</small>
+                <small data-i18n="home.viewBuyerMap">View buyer map →</small>
             </div>
 
         </div>
@@ -405,44 +513,44 @@
         <div class="grid" data-role="buyer">
 
             <div class="stat-card clickable-card" onclick="openMarket()">
-                <h4>Fresh Catch Available</h4>
+                <h4 data-i18n="home.freshAvailable">Fresh Catch Available</h4>
                 <h2 id="listingCount">0</h2>
-                <small>Click to see all fish →</small>
+                <small data-i18n="home.seeAllFish">See all fish →</small>
             </div>
 
             <div class="stat-card clickable-card" onclick="openMarket()">
-                <h4>Verified Sellers</h4>
+                <h4 data-i18n="home.verifiedSellers">Verified Sellers</h4>
                 <h2 id="verifiedSellerCount">0</h2>
-                <small>Fisherfolk checked by admin</small>
+                <small data-i18n="home.checkedByAdmin">Fisherfolk checked by admin</small>
             </div>
 
             <div class="stat-card clickable-card" onclick="openMarket()">
-                <h4>Best Price Today</h4>
+                <h4 data-i18n="home.bestPrice">Best Price Today</h4>
                 <h2 id="bestListingPrice">₱0</h2>
                 <p id="bestListingFish">No listings yet</p>
             </div>
 
             <div class="stat-card clickable-card" onclick="openMap()">
-                <h4>Fish Markets</h4>
+                <h4 data-i18n="home.fishMarkets">Fish Markets</h4>
                 <h2>4</h2>
-                <small>Click to view market map →</small>
+                <small data-i18n="home.viewMarketMap">View market map →</small>
             </div>
 
         </div>
 
         <div data-role="buyer">
             <div class="section-row">
-                <h3>Latest Fresh Catch</h3>
-                <button type="button" class="btn-outline" onclick="openMarket()">See all →</button>
+                <h3 data-i18n="home.latestCatch">Latest Fresh Catch</h3>
+                <button type="button" class="btn-outline" onclick="openMarket()" data-i18n="home.seeAll">See all →</button>
             </div>
             <div id="homeListings" class="listing-grid"></div>
         </div>
 
-        <h3>Nearby Markets</h3>
+        <h3 data-i18n="home.nearbyMarkets">Nearby Markets</h3>
         <div id="homeMarkets"></div>
 
         <div data-role="seller">
-            <h3>Featured Buyers</h3>
+            <h3 data-i18n="home.featuredBuyers">Featured Buyers</h3>
             <div id="homeBuyers"></div>
         </div>
 
@@ -453,40 +561,20 @@
     ====================================== -->
     <section id="market" class="page" data-role="buyer">
 
-        <h2>Fresh Catch</h2>
-        <p>Fish posted by <strong>verified</strong> fisherfolk.</p>
+        <h2 data-i18n="market.title">Fresh Catch</h2>
+        <p class="page-sub" data-i18n="market.sub">Fish posted by verified fisherfolk. Call or text the seller to buy.</p>
 
         <div class="market-toolbar">
             <input type="search" id="marketSearch"
+                   data-i18n-placeholder="market.searchPh"
                    placeholder="Search fish, seller or barangay...">
 
-            <select id="marketSpecies">
-                <option value="">All fish</option>
-                <option>Bangus</option>
-                <option>Tilapia</option>
-                <option>Galunggong</option>
-                <option>Lapu-lapu</option>
-                <option>Tambakol</option>
-                <option>Lumahan</option>
-                <option>Tulingan</option>
-                <option>Squid</option>
+            <select id="marketSpecies" class="fish-select">
+                <option value="" data-i18n="market.allFish">All fish</option>
             </select>
 
-            <select id="marketTown">
-                <option value="">All municipalities</option>
-                <option>Abra de Ilog</option>
-                <option>Calintaan</option>
-                <option>Looc</option>
-                <option>Lubang</option>
-                <option>Magsaysay</option>
-                <option>Mamburao</option>
-                <option>Paluan</option>
-                <option>Rizal</option>
-                <option>Sablayan</option>
-                <option>San Jose</option>
-                <option>Santa Cruz</option>
-                <option>Batangas City</option>
-                <option>Other</option>
+            <select id="marketTown" class="municipality-select">
+                <option value="" data-i18n="market.allTowns">All municipalities</option>
             </select>
 
             <span id="marketCount" class="market-count">0 listings</span>
@@ -495,7 +583,7 @@
         <div id="marketList" class="listing-grid"></div>
 
         <p class="safety-tip">
-            💡 Tip: Meet the seller at a public fish market or port, and check the fish before paying.
+            <span data-i18n="market.tip">💡 Tip: Meet the seller at a public fish market or port, and check the fish before paying.</span>
         </p>
 
     </section>
@@ -504,7 +592,8 @@
 
     <div class="fish-price-dashboard">
 
-        <h2>Fish Price Dashboard</h2>
+        <h2 data-i18n="prices.title">Fish Price Dashboard</h2>
+        <p class="page-sub" data-i18n="prices.sub">Reference prices per kilo in each market. Always confirm the price at the market.</p>
 
         <!-- Hidden filters: retained for JavaScript compatibility -->
         <div hidden>
@@ -515,11 +604,11 @@
                 <option value="Bangus">Bangus</option>
                 <option value="Tilapia">Tilapia</option>
                 <option value="Galunggong">Galunggong</option>
-                <option value="Lumahan">Lumahan</option>
+                <option value="Alumahan">Alumahan</option>
                 <option value="Tambakol">Tambakol</option>
                 <option value="Tulingan">Tulingan</option>
                 <option value="Lapu-lapu">Lapu-lapu</option>
-                <option value="Squid">Squid</option>
+                <option value="Pusit">Pusit</option>
             </select>
 
             <select id="marketFilter">
@@ -584,10 +673,11 @@
     ====================================== -->
     <section id="buyers" class="page" data-role="seller">
 
-        <h2>Casas / Fish Buyers</h2>
-        <p>Find potential fish buyers in Mamburao.</p>
+        <h2 data-i18n="buyers.title">Casas / Fish Buyers</h2>
+        <p class="page-sub" data-i18n="buyers.sub">Find potential fish buyers in Mamburao.</p>
 
         <input type="search" id="buyerSearch"
+               data-i18n-placeholder="buyers.searchPh"
                placeholder="Search buyer or location...">
 
         <div id="buyerList"></div>
@@ -600,8 +690,8 @@
     ====================================== -->
     <section id="map" class="page">
 
-        <h2>Fish Market Locations</h2>
-        <p>Find fish markets and fishing ports in different locations.</p>
+        <h2 data-i18n="map.title">Fish Market Locations</h2>
+        <p class="page-sub" data-i18n="map.sub">Find fish markets and fishing ports in different locations.</p>
 
         <select id="mapSelect" onchange="updateMap()">
 
@@ -623,9 +713,7 @@
 
         </select>
 
-        <button type="button" onclick="updateMap()">
-            Search Location
-        </button>
+        <button type="button" onclick="updateMap()" data-i18n="map.search">Search Location</button>
 
         <iframe
             id="mapFrame"
@@ -642,36 +730,28 @@
     ====================================== -->
     <section id="report" class="page" data-role="seller">
 
-        <h2>Sell / Report Your Catch</h2>
-        <p>Your catch will be shown to buyers on the Fresh Catch page until you mark it as sold.</p>
+        <h2 data-i18n="report.title">Sell / Report Your Catch</h2>
+        <p class="page-sub" data-i18n="report.sub">Your catch will be shown to buyers on the Fresh Catch page until you mark it as sold.</p>
 
         <form id="catchForm">
 
-            <label for="fisherName">Fisherfolk Name</label>
+            <label for="fisherName" data-i18n="report.name">Fisherfolk Name</label>
             <input id="fisherName" readonly required>
 
-            <label for="species">Fish Species</label>
-            <select id="species" required>
-                <option value="">Select Fish</option>
-                <option>Bangus</option>
-                <option>Tilapia</option>
-                <option>Galunggong</option>
-                <option>Lapu-lapu</option>
-                <option>Tambakol</option>
-                <option>Lumahan</option>
-                <option>Tulingan</option>
-                <option>Squid</option>
+            <label for="species" data-i18n="report.species">Fish Species</label>
+            <select id="species" class="fish-select" required>
+                <option value="" data-i18n="report.selectFish">Select fish</option>
             </select>
 
-            <label for="quantity">Quantity (kg)</label>
+            <label for="quantity" data-i18n="report.quantity">Quantity (kg)</label>
             <input type="number" id="quantity"
                    min="0.1" step="0.1" required>
 
-            <label for="sellingPrice">Price per kilo (₱)</label>
+            <label for="sellingPrice" data-i18n="report.price">Price per kilo (₱)</label>
             <input type="number" id="sellingPrice"
                    min="0.01" step="0.01" required>
 
-            <label for="sellingLocation">Buyer / Casa / Market</label>
+            <label for="sellingLocation" data-i18n="report.where">Where you will sell (Buyer / Casa / Market)</label>
             <select id="sellingLocation" required>
                 <option>Mathy Fish Buyer</option>
                 <option>Ricky Fish Buyer</option>
@@ -680,33 +760,38 @@
                 <option>Other</option>
             </select>
 
-            <label for="catchDate">Catch Date</label>
+            <label for="catchDate" data-i18n="report.date">Catch Date</label>
             <input type="date" id="catchDate" required>
 
-            <label for="notes">Notes</label>
-            <textarea id="notes"></textarea>
+            <label for="contactPhone" data-i18n="report.contact">Contact Number for Buyers</label>
+            <input type="tel" id="contactPhone" placeholder="09XXXXXXXXX"
+                   pattern="(09|\+639)[0-9]{9}" required>
+            <small class="field-hint" data-i18n="report.contactHint">Buyers will use this number to call or text you about this catch.</small>
 
-            <label for="catchPhoto">Photo of Your Catch <small class="label-hint">(recommended)</small></label>
+            <label for="notes" data-i18n="report.notes">Notes</label>
+            <textarea id="notes" data-i18n-placeholder="report.notesPh" placeholder="e.g. Fresh from this morning, can deliver nearby"></textarea>
+
+            <label for="catchPhoto"><span data-i18n="report.photo">Photo of Your Catch</span> <small class="label-hint" data-i18n="common.recommended">(recommended)</small></label>
             <div class="photo-picker">
                 <input type="file" id="catchPhoto" accept="image/*">
 
                 <label for="catchPhoto" class="photo-drop" id="photoDrop">
                     <span class="photo-drop-icon">📷</span>
-                    <strong>Take or choose a photo</strong>
-                    <small>Buyers trust listings with a clear photo of the fish</small>
+                    <strong data-i18n="report.photoTake">Take or choose a photo</strong>
+                    <small data-i18n="report.photoHint">Buyers trust listings with a clear photo of the fish</small>
                 </label>
 
                 <div class="photo-preview hidden" id="photoPreview">
                     <img id="photoPreviewImg" alt="Preview of your catch photo">
-                    <button type="button" id="photoRemove" class="photo-remove">✕ Remove photo</button>
+                    <button type="button" id="photoRemove" class="photo-remove" data-i18n="report.photoRemove">✕ Remove photo</button>
                 </div>
             </div>
 
-            <button type="submit">Submit Report</button>
+            <button type="submit" data-i18n="report.submit">Post My Catch</button>
 
         </form>
 
-        <h3>My Submitted Reports</h3>
+        <h3 data-i18n="report.mine">My Posted Catches</h3>
         <div id="myReports"></div>
 
     </section>
@@ -717,40 +802,39 @@
     ====================================== -->
     <section id="analytics" class="page" data-role="seller">
 
-        <h2>Analytics</h2>
+        <h2 data-i18n="analytics.title">My Reports & Analytics</h2>
 
         <div class="grid">
 
             <div class="stat-card">
-                <h4>Total Catch</h4>
+                <h4 data-i18n="home.totalCatch">Total Catch</h4>
                 <h2 id="analyticsCatch">0 kg</h2>
             </div>
 
             <div class="stat-card">
-                <h4>Total Reports</h4>
+                <h4 data-i18n="analytics.totalReports">Total Reports</h4>
                 <h2 id="analyticsReports">0</h2>
             </div>
 
             <div class="stat-card">
-                <h4>Average Price</h4>
+                <h4 data-i18n="analytics.avgPrice">Average Price</h4>
                 <h2 id="averagePrice">₱0</h2>
             </div>
 
             <div class="stat-card">
-                <h4>Total Sales</h4>
+                <h4 data-i18n="analytics.totalSales">Total Sales</h4>
                 <h2 id="totalSales">₱0</h2>
             </div>
 
         </div>
 
         <div class="card">
-            <h3>Catch Volume by Species</h3>
+            <h3 data-i18n="analytics.bySpecies">Catch Volume by Species</h3>
             <div id="speciesChart"></div>
         </div>
 
         <div class="card">
-            <h3>Recent Reports</h3>
-            <h2>My Submitted Reports</h2>
+            <h3 data-i18n="analytics.recent">Recent Reports</h3>
             <div id="analyticsList"></div>
         </div>
 
@@ -767,11 +851,8 @@
             <div class="chatbot-header">
 
                 <div>
-                    <h2>FishMarket AI Assistant</h2>
-                    <p>
-                        Ask questions about fish prices,
-                        buyers, and catch reports.
-                    </p>
+                    <h2 data-i18n="chat.title">FishMarket AI Assistant</h2>
+                    <p data-i18n="chat.sub">Ask questions about fish prices, buyers, and catch reports.</p>
                 </div>
 
                 <span class="chatbot-status">AI Assistant</span>
@@ -787,11 +868,7 @@
                     <div class="message-content">
                         <strong>FishMarket AI</strong>
 
-                        <p>
-                            Hello! How can I help you today?
-                            You can ask me about fish prices,
-                            available buyers, and catch reports.
-                        </p>
+                        <p data-i18n="chat.hello">Hello! How can I help you today? You can ask me about fish prices, available buyers, and catch reports.</p>
                     </div>
 
                 </div>
@@ -803,25 +880,100 @@
                 <input
                     type="text"
                     id="chatInput"
+                    data-i18n-placeholder="chat.ph"
                     placeholder="Ask something about FishMarket Connect..."
                     maxlength="1000"
                     autocomplete="off"
                     required
                 >
 
-                <button type="submit" id="chatSendButton">
-                    Send
-                </button>
+                <button type="submit" id="chatSendButton" data-i18n="chat.send">Send</button>
 
             </form>
 
-            <p class="chatbot-disclaimer">
-                AI-generated answers may contain errors.
-                Verify important market information.
-            </p>
+            <p class="chatbot-disclaimer" data-i18n="chat.disclaimer">AI-generated answers may contain errors. Verify important market information.</p>
 
         </div>
 
+    </section>
+
+    <!-- =====================================
+         SETTINGS
+    ====================================== -->
+    <section id="settings" class="page">
+
+        <h2 data-i18n="settings.title">Settings</h2>
+        <p class="page-sub" data-i18n="settings.sub">Manage your account, how the app looks, and your language.</p>
+
+        <div class="settings-layout">
+
+            <!-- ACCOUNT -->
+            <div class="settings-card settings-profile">
+                <div class="profile-head">
+                    <div class="profile-avatar" id="settingsAvatar">?</div>
+                    <div>
+                        <h3 id="settingsName">—</h3>
+                        <span id="settingsRole" class="role-badge"></span>
+                    </div>
+                </div>
+                <dl class="profile-list" id="settingsDetails"></dl>
+            </div>
+
+            <!-- APPEARANCE -->
+            <div class="settings-card">
+                <h3 data-i18n="settings.appearance">Appearance</h3>
+                <p class="settings-help" data-i18n="settings.appearanceHelp">Choose a light or dark look.</p>
+                <div class="segmented" role="group" aria-label="Theme">
+                    <button type="button" data-set-theme="light"><span>☀️</span> <span data-i18n="settings.light">Light</span></button>
+                    <button type="button" data-set-theme="dark"><span>🌙</span> <span data-i18n="settings.dark">Dark</span></button>
+                </div>
+            </div>
+
+            <!-- LANGUAGE -->
+            <div class="settings-card">
+                <h3 data-i18n="settings.language">Language</h3>
+                <p class="settings-help" data-i18n="settings.languageHelp">Choose the language of the app.</p>
+                <div class="segmented" role="group" aria-label="Language">
+                    <button type="button" data-set-lang="en">🇺🇸 English</button>
+                    <button type="button" data-set-lang="tl">🇵🇭 Tagalog</button>
+                </div>
+            </div>
+
+            <!-- PASSWORD -->
+            <div class="settings-card">
+                <h3 data-i18n="settings.password">Change Password</h3>
+                <form id="changePasswordForm" class="settings-form">
+                    <label for="currentPassword" data-i18n="settings.currentPassword">Current Password</label>
+                    <input type="password" id="currentPassword" autocomplete="current-password" required>
+
+                    <label for="newPassword" data-i18n="forgot.newPassword">New Password</label>
+                    <input type="password" id="newPassword" minlength="6" autocomplete="new-password"
+                           data-i18n-placeholder="auth.passwordMinPh" placeholder="At least 6 characters" required>
+
+                    <label for="newPasswordConfirm" data-i18n="auth.confirmPassword">Confirm Password</label>
+                    <input type="password" id="newPasswordConfirm" minlength="6" autocomplete="new-password" required>
+
+                    <p id="passwordMessage" class="settings-message"></p>
+                    <button type="submit" class="btn-primary" data-i18n="settings.savePassword">Save New Password</button>
+                </form>
+            </div>
+
+            <!-- APP -->
+            <div class="settings-card">
+                <h3 data-i18n="settings.app">App</h3>
+                <p class="settings-help" data-i18n="settings.appHelp">Install FishMarket Connect on your phone or computer for quick access.</p>
+                <button type="button" class="btn-outline hidden" data-install-app data-i18n="common.installApp">📲 Install FishMarket Connect app</button>
+                <p class="settings-help small" data-i18n="settings.version">FishMarket Connect · Mamburao, Occidental Mindoro</p>
+            </div>
+
+            <!-- LOG OUT -->
+            <div class="settings-card settings-logout">
+                <h3 data-i18n="settings.session">Session</h3>
+                <p class="settings-help" data-i18n="settings.logoutHelp">Log out of your account on this device.</p>
+                <button type="button" class="btn-danger" onclick="logout()" data-i18n="settings.logout">Log Out</button>
+            </div>
+
+        </div>
     </section>
 
 </main>
@@ -829,13 +981,14 @@
 
 <!-- === FOOTER ==== -->
 <footer>
-    FishMarket Connect | Mamburao, Occidental Mindoro
+    FishMarket Connect · Mamburao, Occidental Mindoro
 </footer>
 
 </div>
 
 
 <!-- MAIN JAVASCRIPT -->
+<script src="i18n.js" defer></script>
 <script src="script.js/script.js" defer></script>
 
 </body>

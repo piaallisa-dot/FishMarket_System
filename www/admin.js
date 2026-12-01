@@ -324,18 +324,31 @@ function renderVerification(){
         <span class="status-pill ${esc(s.status)}">${statusLabel}</span>
       </div>
       <dl class="verify-details">${details.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v||"—")}</dd>`).join("")}</dl>
+      <div class="id-box ${s.has_valid_id?"":"missing"}">
+        <div class="id-box-head"><b>🪪 Valid Fisherfolk ID</b>${s.id_submitted_at?`<small>Sent ${shortDate(s.id_submitted_at)}</small>`:""}</div>
+        ${s.has_valid_id
+          ? `<p class="id-type">${esc(s.id_type||"ID")}</p>
+             ${s.id_image_url
+               ? `<a href="${esc(s.id_image_url)}" target="_blank" rel="noopener" class="id-thumb" title="Open full size"><img src="${esc(s.id_image_url)}" alt="Valid ID of ${esc(s.full_name)}" loading="lazy"><span>Open full size ↗</span></a>`
+               : `<p class="id-missing-text">The ID picture could not be loaded. Refresh the page.</p>`}`
+          : `<p class="id-missing-text">⚠️ No valid ID uploaded yet. This seller cannot be approved until they upload one.</p>`}
+      </div>
       ${s.status==="pending"?`<div class="verify-checklist">
         <b>Before approving, check:</b><br>
+        ☐ The ID picture is clear and the name matches<br>
         ☐ FishR number matches BFAR / Municipal Agriculture Office records<br>
         ☐ Call or text the mobile number to confirm the person<br>
         ☐ Barangay and municipality are correct
       </div>`:""}
       ${s.status==="rejected"&&s.admin_note?`<div class="verify-reason"><b>Reason:</b> ${esc(s.admin_note)}</div>`:""}
       <div class="verify-actions">
-        ${s.status!=="approved"?`<button class="btn-success" data-verify="${esc(s.id)}" data-status="approved">✔ Approve</button>`:""}
+        ${s.status!=="approved"?(s.has_valid_id
+          ?`<button class="btn-success" data-verify="${esc(s.id)}" data-status="approved">✔ Approve</button>`
+          :`<button class="btn-success" disabled title="The seller must upload a valid ID first">✔ Approve (needs ID)</button>`):""}
         ${s.status!=="rejected"?`<button class="btn-danger" data-verify="${esc(s.id)}" data-status="rejected">✕ ${s.status==="approved"?"Remove verification":"Reject"}</button>`:""}
         ${s.phone?`<a class="btn-outline" href="tel:${esc(s.phone)}">📞 Call</a>`:""}
       </div>
+      <button class="remove-account" data-remove-user="${esc(s.id)}">🗑 Remove account permanently</button>
     </article>`;
   }).join("");
 }
@@ -420,13 +433,53 @@ function renderUsers(){
     <td>${esc(u.phone||"—")}</td>
     <td>${esc(u.email)}</td>
     <td>${shortDate(u.created_at)}</td>
-  </tr>`).join(""):`<tr><td colspan="7" class="empty">${esc(loadError||"No registered accounts yet.")}</td></tr>`;
+    <td class="row-actions">
+      <button class="action" data-reset-user="${esc(u.id)}" title="Give this user a temporary password">🔑 Reset password</button>
+      <button class="action danger" data-remove-user="${esc(u.id)}" title="Remove this account permanently">🗑 Remove</button>
+    </td>
+  </tr>`).join(""):`<tr><td colspan="8" class="empty">${esc(loadError||"No registered accounts yet.")}</td></tr>`;
+}
+
+/* =====================================================
+   REMOVE ACCOUNTS AND RESET PASSWORDS
+===================================================== */
+
+async function removeAccount(id){
+  const user=usersCache.find(u=>String(u.id)===String(id));
+  if(!user)return;
+  const what=user.role==="seller"
+    ?`Remove the seller account of ${user.full_name} (@${user.username})?\n\nThis also deletes all of their catch reports, photos and ID picture.\nThis cannot be undone.`
+    :`Remove the buyer account of ${user.full_name} (@${user.username})?\n\nThis cannot be undone.`;
+  if(!confirm(what))return;
+  const typed=prompt(`To confirm, type the username: ${user.username}`);
+  if(typed===null)return;
+  if(typed.trim().toLowerCase()!==user.username){alert("The username did not match. Nothing was removed.");return;}
+  try{
+    const result=await api(`/api/admin/users/${encodeURIComponent(id)}`,{method:"DELETE"});
+    alert(`Account removed.${result.removedReports?` ${result.removedReports} catch report(s) were also deleted.`:""}`);
+  }catch(error){
+    alert("Could not remove the account.\n\n"+error.message);
+    return;
+  }
+  await loadData();
+}
+
+async function resetUserPassword(id){
+  const user=usersCache.find(u=>String(u.id)===String(id));
+  if(!user)return;
+  if(!confirm(`Give ${user.full_name} (@${user.username}) a new temporary password?\nTheir old password will stop working.`))return;
+  try{
+    const {temporaryPassword}=await api(`/api/admin/users/${encodeURIComponent(id)}/reset-password`,{method:"POST"});
+    prompt(`Temporary password for @${user.username} (copy it now, it will not be shown again).\nSend it to ${user.phone||"the user"} by text, and tell them to change it in Settings after logging in:`, temporaryPassword);
+  }catch(error){
+    alert("Could not reset the password.\n\n"+error.message);
+  }
 }
 
 function exportReports(){
   const reports=getReports();
   if(!reports.length){alert("There are no reports to export.");return;}
-  const columns=["id","name","species","quantity","price","location","address","date","notes"];
+  const columns=["id","name","species","quantity","price","location","contactPhone","address","date","notes"];
   const csv=[columns.join(","),...reports.map(row=>columns.map(key=>`"${String(row[key]??"").replace(/"/g,'""')}"`).join(","))].join("\r\n");
   const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8;"});
   const url=URL.createObjectURL(blob),link=document.createElement("a");
@@ -459,6 +512,12 @@ $("logoutButton").addEventListener("click",()=>{
 document.querySelectorAll(".nav-item").forEach(button=>button.addEventListener("click",()=>goToPage(button.dataset.page)));
 document.querySelectorAll("[data-goto]").forEach(button=>button.addEventListener("click",()=>goToPage(button.dataset.goto)));
 document.querySelectorAll(".verify-tab").forEach(tab=>tab.addEventListener("click",()=>{verifyFilter=tab.dataset.filter;renderVerification();}));
+document.addEventListener("click",event=>{
+  const remove=event.target.closest("[data-remove-user]");
+  if(remove)removeAccount(remove.dataset.removeUser);
+  const reset=event.target.closest("[data-reset-user]");
+  if(reset)resetUserPassword(reset.dataset.resetUser);
+});
 $("verifyGrid").addEventListener("click",event=>{
   const button=event.target.closest("[data-verify]");
   if(button)setSellerStatus(button.dataset.verify,button.dataset.status);
