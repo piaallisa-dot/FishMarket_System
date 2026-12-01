@@ -1358,3 +1358,60 @@ html[data-theme="dark"] #appShell [style*="#edf1f5"] {
     margin: 12px 0 0;
     line-height: 1.5;
 }
+
+/* Live prices */
+.price-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fm-green, #16884c);
+    white-space: nowrap;
+}
+
+.price-live::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: livePulse 1.6s ease-in-out infinite;
+}
+
+@keyframes livePulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.25; }
+}
+
+#appShell .price-table td.price-changed {
+    background: #fff6d6 !important;
+    transition: background 0.4s ease;
+}
+
+html[data-theme="dark"] #appShell .price-table td.price-changed {
+    background: #3a3215 !important;
+}
+
+.app-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translate(-50%, 30px);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 3000;
+    padding: 12px 18px;
+    border-radius: 12px;
+    background: #12324a;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.app-toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}

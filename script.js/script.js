@@ -741,6 +741,7 @@ function openAuthenticatedApp(user) {
     showPage("home", document.querySelector('#sideNav button[data-page="home"]'));
 
     loadPrices();
+    startPriceUpdates();
     renderBuyers();
     updateDashboard();
 
@@ -967,12 +968,47 @@ function pricedFish() {
     return fishPrices.filter(item => Number(item.price) > 0);
 }
 
+/* -------------------------------------
+   LIVE PRICE UPDATES
+   The app checks the server for new prices every 30 seconds
+   (and right away when the Prices page is opened or the app
+   comes back on screen). Prices that changed are highlighted.
+------------------------------------- */
+
+const PRICE_REFRESH_MS = 30 * 1000;
+let changedPriceKeys = new Set();
+let lastPriceCheck = null;
+let priceTimer = null;
+
+const priceKeyOf = item => `${item.fish}::${item.market}`;
+
 async function loadPrices() {
     try {
         const rows = await apiRequest("/api/prices");
 
         if (Array.isArray(rows)) {
+            const before = new Map(fishPrices.map(item => [priceKeyOf(item), item]));
+            const firstLoad = fishPrices.length === 0;
+            const changed = new Set();
+
+            rows.forEach(item => {
+                const old = before.get(priceKeyOf(item));
+                if (!firstLoad && old && (old.price !== item.price || old.updatedAt !== item.updatedAt)) {
+                    changed.add(priceKeyOf(item));
+                }
+            });
+
             fishPrices.splice(0, fishPrices.length, ...rows);
+            lastPriceCheck = new Date();
+
+            if (changed.size) {
+                changedPriceKeys = changed;
+                showToast(t("prices.liveChanged", "Fish prices were just updated ({n})", { n: changed.size }));
+                setTimeout(() => {
+                    changedPriceKeys = new Set();
+                    renderPrices();
+                }, 8000);
+            }
         }
     } catch (error) {
         console.warn("Could not load fish prices:", error.message);
@@ -980,6 +1016,36 @@ async function loadPrices() {
 
     renderPrices();
     updateDashboard();
+}
+
+function startPriceUpdates() {
+    clearInterval(priceTimer);
+    priceTimer = setInterval(() => {
+        if (document.visibilityState === "visible" && currentUser) loadPrices();
+    }, PRICE_REFRESH_MS);
+}
+
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && currentUser) loadPrices();
+});
+
+// Small message at the bottom of the screen
+function showToast(message) {
+    let toast = document.getElementById("appToast");
+
+    if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "appToast";
+        toast.className = "app-toast";
+        toast.setAttribute("role", "status");
+        document.body.appendChild(toast);
+    }
+
+    toast.textContent = message;
+    toast.classList.add("show");
+
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => toast.classList.remove("show"), 4000);
 }
 
 
@@ -2153,7 +2219,10 @@ function showPage(page, button) {
 
     if (page === "analytics") renderAnalytics();
     if (page === "report") renderReports();
-    if (page === "prices") renderPrices();
+    if (page === "prices") {
+        renderPrices();
+        loadPrices();
+    }
     if (page === "buyers") renderBuyers();
     if (page === "settings") renderSettings();
 
@@ -2320,7 +2389,7 @@ function renderPrices() {
 
             return `<tr>
                 <td class="fish-cell-name"><strong>${escapeHTML(fish)}</strong></td>
-                ${cells.map(cell => `<td class="num">${
+                ${cells.map(cell => `<td class="num${cell && changedPriceKeys.has(priceKeyOf(cell)) ? " price-changed" : ""}" title="${escapeHTML(cell ? `${cell.market}: ${cell.status || ""}` : "")}">${
                     cell && Number(cell.price) > 0
                         ? `<b>₱${Number(cell.price).toLocaleString("en-PH")}</b><small>/kg</small>`
                         : noPrice
@@ -2343,6 +2412,15 @@ function renderPrices() {
                 date: new Date(latest).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })
               })
             : "";
+    }
+
+    const live = document.getElementById("priceLive");
+    if (live) {
+        live.textContent = lastPriceCheck
+            ? t("prices.live", "Live · checked {time}", {
+                time: lastPriceCheck.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })
+              })
+            : t("prices.loading", "Loading prices…");
     }
 }
 

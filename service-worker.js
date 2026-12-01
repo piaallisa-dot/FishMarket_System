@@ -10,7 +10,7 @@
    download fresh files.
 ===================================================== */
 
-const CACHE_VERSION = "fishmarket-v2";
+const CACHE_VERSION = "fishmarket-v3";
 
 const APP_SHELL = [
     "index.html",

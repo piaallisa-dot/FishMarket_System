@@ -14,6 +14,13 @@ create table if not exists public.fish_prices (
   unique (fish, market)
 );
 
+-- If fish_prices already exists from the first setup, bring it up to date
+alter table public.fish_prices add column if not exists source text;
+alter table public.fish_prices add column if not exists updated_at timestamptz;
+alter table public.fish_prices alter column price drop not null;
+alter table public.fish_prices alter column updated_at drop default;
+create unique index if not exists fish_prices_fish_market_key on public.fish_prices (fish, market);
+
 -- Starting reference prices (per kg). The admin updates them in the Admin Portal.
 insert into public.fish_prices (fish, market, price, source, updated_at) values
   ('Bangus', 'Mamburao', 230, 'DA Bantay Presyo · Luzon average, Oct–Nov 2026', null),
